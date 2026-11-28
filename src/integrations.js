@@ -16,15 +16,19 @@ let source = 'all',
 let apiRef, renderRef;
 const editing = () =>
   document.querySelector('#modal')?.open ||
+  document.querySelector('#automation-form[data-dirty]') ||
   document.activeElement?.closest('input, textarea, select') ||
   [...document.querySelectorAll('#company-connect input')].some((el) => el.value);
 const companyName = (c) =>
   c.id === 'workview' && ['Work View', 'workview'].includes(c.name) ? 'Sharps' : c.name;
+export const integratedCompanies = () =>
+  state.companies.map((c) => ({ id: c.id, name: companyName(c) }));
 export function combinedJobs(data, companies = state.companies) {
   return [
     ...data.jobs.map((j) => ({
       ...j,
       source: 'own',
+      company: 'Meus trabalhos',
       client: data.clients.find((c) => c.id === j.clientId)?.name || 'Cliente',
       received: j.paid ? j.value : 0,
       paymentStatus: j.paid ? 'paid' : 'pending',

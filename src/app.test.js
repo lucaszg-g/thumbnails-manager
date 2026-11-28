@@ -1,3 +1,6 @@
+import * as reports from './reports.js';
+import { studioDay } from './report-data.js';
+import { renderAutomation, bindAutomation } from './automation.js';
 import * as ui from './ui.js';
 import * as workspace from './workspace.js';
 import { test } from 'node:test';
@@ -58,6 +61,10 @@ test('interface migra dados e apresenta valores separados; cotação conserva ca
     ...model,
     ...ui,
     ...workspace,
+    ...reports,
+    studioDay,
+    renderAutomation,
+    bindAutomation,
     combinedJobs,
     companyStatus,
     outsideFinance,

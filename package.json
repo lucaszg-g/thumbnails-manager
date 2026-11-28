@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "icons:generate": "node scripts/icons.mjs",
-    "start": "node server.mjs",
-    "dev": "node server.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "dev": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test",
     "build": "node scripts/build.mjs",
     "cloud:dev": "npm run build && wrangler dev",
@@ -23,5 +23,10 @@
     "jsdom": "^29.1.1",
     "prettier": "^3.9.10",
     "wrangler": "^4.159.0"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "jspdf": "^4.2.1",
+    "web-push": "^4.0.0"
   }
 }

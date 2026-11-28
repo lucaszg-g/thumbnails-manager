@@ -1,3 +1,4 @@
+import { runAutomation } from './backend/automation.js';
 import http from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
@@ -36,6 +37,10 @@ const publicFiles = new Set([
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/src/app.js',
+  '/src/reports.js',
+  '/src/report-data.js',
+  '/src/automation.js',
+  '/src/alert-data.js',
   '/src/tools.js',
   '/src/ui.js',
   '/src/workspace.js',
@@ -66,9 +71,8 @@ const server = http.createServer(async (req, res) => {
           : {}),
       });
       const result = await handleAPI(request, {
-        DB: database,
+        ...integrationEnv,
         LOCAL: true,
-        CALENDAR_ENCRYPTION_KEY: integrationKey,
       });
       res.writeHead(result.status, Object.fromEntries(result.headers));
       res.end(Buffer.from(await result.arrayBuffer()));
@@ -86,9 +90,12 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(500).end('Não foi possível atender a solicitação.');
   }
 });
-const integrationEnv = { DB: database, CALENDAR_ENCRYPTION_KEY: integrationKey };
+const integrationEnv = { ...process.env, DB: database, CALENDAR_ENCRYPTION_KEY: integrationKey };
 const refreshIntegrations = () =>
-  syncIntegrations(integrationEnv).catch(() => console.error('Falha ao atualizar empresas.'));
+  syncIntegrations(integrationEnv)
+    .catch(() => console.error('Falha ao atualizar empresas.'))
+    .then(() => runAutomation(integrationEnv))
+    .catch(() => console.error('Falha ao atualizar empresas e executar automações.'));
 // Keep portal data current even when no browser tab is open.
 const integrationTimer = setInterval(refreshIntegrations, 60000);
 integrationTimer.unref();

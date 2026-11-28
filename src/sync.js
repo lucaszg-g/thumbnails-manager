@@ -204,3 +204,32 @@ export async function retry() {
   if (syncState.status === 'conflict') return;
   await load();
 }
+
+let polling = false;
+export async function pollWorkspace(canApply = () => true) {
+  if (polling || busy || pending || syncState.status !== 'saved') return;
+  polling = true;
+  try {
+    const remote = await (await api('state')).json();
+    if (
+      busy ||
+      pending ||
+      !canApply() ||
+      syncState.status !== 'saved' ||
+      remote.revision <= revision ||
+      !remote.data ||
+      !validate(remote.data)
+    )
+      return;
+    revision = remote.revision;
+    latest = remote.data;
+    previous = remote.data;
+    for (const job of latest.jobs) for (const file of job.files || []) uploaded.add(file.id);
+    metadata();
+    accept(latest);
+  } catch {
+    // The next refresh retries without disturbing the local copy.
+  } finally {
+    polling = false;
+  }
+}

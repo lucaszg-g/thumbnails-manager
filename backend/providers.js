@@ -108,6 +108,10 @@ export function normalizeWorkView({ tasks, clients, payouts, additionals, reconc
       id: 'workview:' + t.id,
       source: 'workview',
       title: t.title,
+      ...(typeof t.assignee === 'string' ? { assignee: t.assignee.slice(0, 100) } : {}),
+      ...(typeof t.project_id === 'string' || Number.isFinite(t.project_id)
+        ? { projectId: String(t.project_id) }
+        : {}),
       client: c?.name || 'Cliente',
       value,
       received,
@@ -262,6 +266,10 @@ export function normalizeHero(data) {
       id: 'ohero:' + t.id,
       source: 'ohero',
       title: t.title,
+      ...(typeof t.assignee === 'string' ? { assignee: t.assignee.slice(0, 100) } : {}),
+      ...(typeof t.project_id === 'string' || Number.isFinite(t.project_id)
+        ? { projectId: String(t.project_id) }
+        : {}),
       client: clients.get(t.client_id)?.name || 'Cliente',
       value,
       received: paid ? value : 0,

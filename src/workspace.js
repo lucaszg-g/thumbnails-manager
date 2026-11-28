@@ -225,44 +225,83 @@ export function renderBoard(jobs, clients, options) {
   </section>`;
 }
 
-export function renderActivity(jobs, clients) {
+export function renderActivity(jobs, now = new Date(), expanded = false) {
+  const labels = {
+    created: 'Thumb criada',
+    production: 'Thumb iniciada',
+    review: 'Thumb em revisão',
+    approved: 'Thumb aprovada',
+    delivered: 'Thumb entregue',
+    late: 'Thumb atrasada',
+    briefing: 'Status alterado para briefing',
+    assignee: 'Responsável alterado',
+    rejected: 'Revisão solicitada',
+  };
   const activity = jobs
-    .flatMap((j) =>
-      (j.statusHistory || []).map((h) => ({
-        ...h,
-        title: j.title,
-        id: j.id,
-        client: clients.find((c) => c.id === j.clientId)?.name,
-      })),
-    )
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 4);
-  if (!activity.length) return '';
-  return /* HTML */ `<section class="panel activity-panel">
-    <div class="panelhead">
-      <div>
-        <h2>O estúdio está em movimento</h2>
-        <p>Últimas atualizações dos seus trabalhos</p>
-      </div>
-      <span class="badge">Atividade recente</span>
-    </div>
-    <div class="activity-grid">
-      ${activity
-        .map(
-          (a) =>
-            /* HTML */ `<button class="activity-item" data-edit="${esc(a.id)}">
-              <span class="column-dot ${a.status}"></span>
-              <div>
-                <strong>${esc(a.title)}</strong
-                ><small>${esc(a.client)} · ${statuses[a.status]}</small
-                ><time
-                  >${esc(new Date(a.at).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time
-                >
-              </div>
-            </button>`,
-        )
-        .join('')}
-    </div>
+    .filter((job) => job.kind !== 'adjustment')
+    .flatMap((job) => {
+      const history = job.statusHistory || [];
+      const events = [
+        { type: 'created', at: job.createdAt || job.created },
+        ...history.map(({ status, at }) => ({ type: status, at })),
+        ...(job.activityHistory || []),
+      ];
+      if (
+        job.source !== 'own' &&
+        job.status === 'delivered' &&
+        job.completedAt &&
+        !events.some((event) => event.type === 'approved' || event.type === 'delivered')
+      )
+        events.push({
+          type: job.source === 'workview' ? 'approved' : 'delivered',
+          at: job.completedAt,
+        });
+      const due = dueTimestamp(job);
+      const completion = Date.parse(
+        job.completedAt || history.findLast((h) => h.status === 'delivered')?.at || job.created,
+      );
+      if (
+        Number.isFinite(due) &&
+        due <= now.getTime() &&
+        (job.status !== 'delivered' || completion > due) &&
+        !events.some((event) => event.type === 'late' && Date.parse(event.at) === due)
+      )
+        events.push({ type: 'late', at: new Date(due).toISOString() });
+      return events
+        .filter((event) => Number.isFinite(Date.parse(event.at)))
+        .map((event) => ({ event, job }));
+    })
+    .sort((a, b) => Date.parse(b.event.at) - Date.parse(a.event.at));
+  const rows = (items) =>
+    items
+      .map(({ event, job }) => {
+        const body = `<span class="column-dot ${esc(event.type)}"></span>
+      <div><strong>${esc(job.title)}</strong><small>${esc(job.company && job.source !== 'own' ? job.company : job.client)} · ${esc(labels[event.type])}${event.type === 'assignee' ? ' · ' + esc(event.detail || 'Sem responsável') : ''}</small>
+      <time datetime="${esc(event.at)}">${esc(
+        event.at.length === 10
+          ? event.at.split('-').reverse().join('/')
+          : new Date(event.at).toLocaleString('pt-BR', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+              timeZone: 'America/Sao_Paulo',
+            }),
+      )}</time></div>`;
+        return job.source === 'own'
+          ? `<button class="activity-item" data-activity-edit="${esc(job.id)}">${body}</button>`
+          : `<div class="activity-item">${body}</div>`;
+      })
+      .join('');
+  return `<section class="panel activity-panel"><div class="panelhead"><div>
+    <h2>O estúdio está em movimento</h2><p>Movimentações nas thumbnails do estúdio</p></div></div>
+    <div class="activity-grid">${rows(activity.slice(0, 6)) || '<p>Nenhuma movimentação registrada.</p>'}</div>
+    ${
+      activity.length > 6
+        ? `<details ${expanded ? 'open' : ''}><summary>Ver histórico</summary>
+      <div class="activity-grid">${rows(activity.slice(6))}</div></details>`
+        : ''
+    }
   </section>`;
 }
 

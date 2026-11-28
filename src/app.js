@@ -17,11 +17,15 @@ import {
   bindIntegrations,
   pollIntegrations,
   combinedJobs,
+  integratedCompanies,
   companyStatus,
   outsideFinance,
   jobsInPeriod,
   renderForecast,
 } from './integrations.js';
+import { dailyCard, updateDailyCard, renderReports, bindReports } from './reports.js';
+import { studioDay } from './report-data.js';
+import { renderAutomation, bindAutomation } from './automation.js';
 import { checkDeadlineNotifications } from './notifications.js';
 import {
   statusControl,
@@ -35,7 +39,16 @@ import {
 } from './workspace.js';
 import { extrasSection, bindPriceEditor } from './price-editor.js';
 import { labels, statuses, icon, esc, money, date, initials, duration, modalHeader } from './ui.js';
-import { connect, queue, syncState, login, retry, reloadServer, api } from './sync.js';
+import {
+  connect,
+  queue,
+  syncState,
+  login,
+  retry,
+  reloadServer,
+  pollWorkspace,
+  api,
+} from './sync.js';
 import { getFile, putFiles, removeFiles, toDataURL } from './storage.js';
 import {
   today,
@@ -54,9 +67,23 @@ import {
   deadlineState,
   priceBreakdown,
   setJobStatus,
+  recordOverdue,
   workflowState,
   fetchMarketQuote,
 } from './model.js';
+let activityExpanded = false;
+let lastActivity = '';
+let displayedDay = '';
+function bindActivity(feed) {
+  const details = feed?.querySelector('details');
+  if (details)
+    details.ontoggle = () => {
+      activityExpanded = details.open;
+    };
+  feed?.querySelectorAll('[data-activity-edit]').forEach((button) => {
+    button.onclick = () => openForm('job', button.dataset.activityEdit);
+  });
+}
 // Workspace state and local recovery
 const KEY = 'thumbs-studio-v1';
 const blank = () => ({ clients: [], jobs: [], rate: 5.2 });
@@ -301,9 +328,14 @@ function render() {
   bindExtras();
   bindCloud();
   bindWorkspace();
+  bindActivity(document.querySelector('[data-activity-feed]'));
+  if (!locked()) {
+    bindReports(api, render, toast, document);
+    if (page === 'settings') bindAutomation(api, toast, document);
+  }
   if (page === 'settings' && !locked()) bindCalendarSettings(api, render, toast);
   if (!locked()) bindIntegrations(api, render, toast);
-  updateClocks();
+  updateClocks(true);
 }
 // Page sections and views
 function heading(title, subtitle, action = true) {
@@ -643,6 +675,8 @@ function table() {
 }
 function content() {
   const combined = ['dashboard', 'deadlines'].includes(page) ? combinedJobs(data) : [];
+  if (page === 'reports')
+    return renderReports(combinedJobs(data), data.rate, integratedCompanies());
   if (page === 'companies') return renderIntegrations(data);
   if (page === 'tools')
     return (
@@ -679,11 +713,14 @@ function content() {
           : 'Ganhos do mês selecionado, reunindo seus trabalhos e empresas.',
         false,
       ) +
+      dailyCard() +
       (renderIntegrationSummary(data, month) || stats()) +
       renderForecast(data) +
       /* HTML */ `<div class="middle">${chart()}${dueList()}</div>` +
       table() +
-      renderActivity(data.jobs, data.clients)
+      '<div data-activity-feed>' +
+      renderActivity(combined, new Date(), activityExpanded) +
+      '</div>'
     );
   if (page === 'jobs')
     return (
@@ -708,6 +745,7 @@ function content() {
         'Seu trabalho tem valor',
         'Acompanhe recebimentos e saiba exatamente o que falta receber.',
       ) +
+      dailyCard() +
       (renderIntegrationSummary(data, month) ||
         monthPicker(data.jobs, month) + stats(selectedJobs())) +
       renderForecast(data) +
@@ -765,6 +803,7 @@ function content() {
     heading('Do seu jeito', 'Ajustes do workspace e segurança dos seus dados.', false) +
     appearanceSettings() +
     renderCalendarSettings() +
+    renderAutomation() +
     /* HTML */ `<section class="panel settings">
       <h2>Conversão automática USD → BRL</h2>
       <p>
@@ -974,6 +1013,32 @@ function openForm(type, id) {
                   />
                 </div>
               </div>
+              <div class="formrow">
+                <div class="field">
+                  <label for="assignee">Responsável</label>
+                  <input
+                    name="assignee"
+                    id="assignee"
+                    maxlength="100"
+                    value="${esc(item?.assignee)}"
+                  />
+                </div>
+                <div class="field">
+                  <label for="projectId">Projeto</label>
+                  <input
+                    name="projectId"
+                    id="projectId"
+                    maxlength="100"
+                    value="${esc(item?.projectId)}"
+                  />
+                </div>
+              </div>
+              <div class="field">
+                <label
+                  ><input name="approved" type="checkbox" ${item?.approvedAt ? 'checked' : ''} />
+                  Thumb aprovada</label
+                >
+              </div>
               ${thumbnailLinksField(item?.links || [])}
               <div class="field">
                 <label for="priority">Prioridade</label
@@ -998,7 +1063,12 @@ ${esc(item?.notes || '')}</textarea>
               >
               <div class="field" style="margin-top:14px">
                 <label for="paidAt">Data do recebimento (se pago)</label
-                ><input id="paidAt" name="paidAt" type="date" value="${item?.paidAt || today()}" />
+                ><input
+                  id="paidAt"
+                  name="paidAt"
+                  type="date"
+                  value="${item?.paidAt || studioDay()}"
+                />
               </div>`
           : /* HTML */ `<div class="field">
                 <label for="name">Nome do cliente ou canal</label
@@ -1135,7 +1205,20 @@ ${esc(item?.notes || '')}</textarea>
       value.value = priceBreakdown(value).total;
       value.dueAt = new Date(value.deadline).toISOString();
       value.deadline = value.deadline.slice(0, 10);
+      const now = new Date().toISOString();
+      value.createdAt = item?.createdAt || (!item ? now : '');
+      value.approvedAt = f.has('approved') ? item?.approvedAt || now : null;
+      delete value.approved;
+      const previousJob = item && structuredClone(item);
+      if (previousJob) recordOverdue(previousJob);
+      value.activityHistory = previousJob?.activityHistory || [];
+      if ((item?.assignee || '') !== value.assignee)
+        value.activityHistory.push({ type: 'assignee', at: now, detail: value.assignee });
+      if (value.approvedAt && value.approvedAt !== item?.approvedAt)
+        value.activityHistory.push({ type: 'approved', at: now });
       value.statusHistory = structuredClone(item?.statusHistory || []);
+      if (!item && value.status !== 'briefing')
+        value.statusHistory.push({ status: value.status, at: now });
       if (item && value.status !== item.status) {
         const nextStatus = value.status;
         value.status = item.status;
@@ -1318,7 +1401,35 @@ function activeTimer() {
       </section>`
     : '';
 }
-function updateClocks() {
+
+function updateClocks(refresh = false) {
+  const currentDay = studioDay();
+  if (refresh || displayedDay !== currentDay) {
+    displayedDay = currentDay;
+    if (page === 'dashboard' || page === 'finance')
+      updateDailyCard(combinedJobs(data), data.rate, document);
+  }
+  const feed = document.querySelector('[data-activity-feed]');
+  if (feed) {
+    const now = new Date();
+    const jobs = combinedJobs(data);
+    const key = jobs
+      .filter((j) => j.status !== 'delivered' && dueTimestamp(j) <= now.getTime())
+      .map((j) => j.id)
+      .join('|');
+    if (key !== lastActivity) {
+      const html = renderActivity(jobs, now, activityExpanded);
+      if (feed.innerHTML === html) lastActivity = key;
+      else {
+        const focused = document.activeElement;
+        if (!feed.contains(focused)) {
+          lastActivity = key;
+          feed.innerHTML = html;
+          bindActivity(feed);
+        }
+      }
+    }
+  }
   document.querySelectorAll('[data-auto-state]').forEach((element) => {
     const job = data.jobs.find((j) => j.id === element.dataset.autoState);
     if (job) {
@@ -1349,6 +1460,7 @@ function updateJob(id, change, message) {
   const job = data.jobs.find((j) => j.id === id);
   if (!job) return;
   const previous = structuredClone(job);
+  recordOverdue(job);
   change(job);
   if (!validate(data) || !persist()) {
     Object.keys(job).forEach((key) => delete job[key]);
@@ -1472,6 +1584,9 @@ function bindWorkspace() {
         id: crypto.randomUUID(),
         title: (source.title + ' (cópia)').slice(0, 160),
         created: today(),
+        createdAt: new Date().toISOString(),
+        approvedAt: null,
+        activityHistory: [],
         deadline: due.slice(0, 10),
         dueAt: new Date(due).toISOString(),
         status: 'briefing',
@@ -1888,7 +2003,7 @@ function bind() {
         if (corrupt) return;
         const j = data.jobs.find((x) => x.id === b.dataset.paid);
         j.paid = !j.paid;
-        j.paidAt = j.paid ? today() : null;
+        j.paidAt = j.paid ? studioDay() : null;
         persist();
         render();
         toast(j.paid ? 'Recebimento registrado.' : 'Pagamento marcado como pendente.');
@@ -2083,7 +2198,13 @@ function action(name) {
 }
 
 if (window.location?.hash === '#calendar-settings') page = 'settings';
-if (window.location?.hash === '#thumbnails') page = 'jobs';
+const notificationPages = {
+  '#thumbnails': 'jobs',
+  '#reports': 'reports',
+  '#finance': 'finance',
+  '#settings': 'settings',
+};
+if (notificationPages[window.location?.hash]) page = notificationPages[window.location.hash];
 // Application startup
 
 render();
@@ -2149,6 +2270,15 @@ setInterval(() => {
   )
     pollIntegrations();
 }, 60000);
+const canRefreshWorkspace = () =>
+  !locked() &&
+  document.visibilityState !== 'hidden' &&
+  !document.querySelector('#modal')?.open &&
+  !document.activeElement?.closest('input, textarea, select') &&
+  !document.querySelector('#automation-form[data-dirty]');
+setInterval(() => {
+  if (canRefreshWorkspace()) void pollWorkspace(canRefreshWorkspace);
+}, 5000);
 window.addEventListener('online', () => {
   retry().catch(() => {});
   refreshRate();

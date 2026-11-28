@@ -1,3 +1,6 @@
+import * as reports from './reports.js';
+import { studioDay } from './report-data.js';
+import { renderAutomation, bindAutomation } from './automation.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -50,6 +53,10 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     ...model,
     ...ui,
     ...workspace,
+    ...reports,
+    studioDay,
+    renderAutomation,
+    bindAutomation,
     ...pricing,
     combinedJobs,
     companyStatus,

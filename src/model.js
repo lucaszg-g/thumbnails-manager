@@ -91,16 +91,22 @@ export function priceBreakdown(job) {
   );
   return { base, extras: extrasCents / 100, total: (Math.round(base * 100) + extrasCents) / 100 };
 }
+export function recordOverdue(job, now = Date.now()) {
+  if (job.status === 'delivered' || (!job.deadline && !job.dueAt)) return;
+  const due = dueTimestamp(job);
+  if (!Number.isFinite(due) || due > now) return;
+  const at = new Date(due).toISOString();
+  job.activityHistory ??= [];
+  if (!job.activityHistory.some((entry) => entry.type === 'late' && entry.at === at))
+    job.activityHistory.push({ type: 'late', at });
+}
 export function setJobStatus(job, status, now = Date.now()) {
   if (!['briefing', 'production', 'review', 'delivered'].includes(status) || job.status === status)
     return false;
   pauseTimer(job, now);
   job.status = status;
   if (['production', 'review'].includes(status)) job.timerStartedAt = now;
-  job.statusHistory = [
-    ...(job.statusHistory || []),
-    { status, at: new Date(now).toISOString() },
-  ].slice(-20);
+  job.statusHistory = [...(job.statusHistory || []), { status, at: new Date(now).toISOString() }];
   if (status === 'delivered' && job.timerStartedAt) {
     job.elapsedMs = elapsed(job, now);
     job.timerStartedAt = null;
@@ -214,13 +220,31 @@ export function validate(data) {
         (!j.extras?.length || j.baseValue !== undefined) &&
         (j.statusHistory === undefined ||
           (Array.isArray(j.statusHistory) &&
-            j.statusHistory.length <= 20 &&
+            j.statusHistory.length <= 2000 &&
             j.statusHistory.every(
               (h) =>
                 h &&
                 ['briefing', 'production', 'review', 'delivered'].includes(h.status) &&
                 typeof h.at === 'string' &&
                 Number.isFinite(Date.parse(h.at)),
+            ))) &&
+        [j.assignee, j.projectId].every(
+          (value) => value === undefined || (typeof value === 'string' && value.length <= 100),
+        ) &&
+        [j.createdAt, j.approvedAt].every(
+          (value) => !value || (typeof value === 'string' && Number.isFinite(Date.parse(value))),
+        ) &&
+        (j.activityHistory === undefined ||
+          (Array.isArray(j.activityHistory) &&
+            j.activityHistory.length <= 2000 &&
+            j.activityHistory.every(
+              (h) =>
+                h &&
+                ['late', 'approved', 'assignee'].includes(h.type) &&
+                typeof h.at === 'string' &&
+                Number.isFinite(Date.parse(h.at)) &&
+                (h.detail === undefined ||
+                  (typeof h.detail === 'string' && h.detail.length <= 100)),
             ))) &&
         (j.currency === undefined || ['USD', 'BRL'].includes(j.currency)) &&
         (j.elapsedMs === undefined || (Number.isFinite(j.elapsedMs) && j.elapsedMs >= 0)) &&

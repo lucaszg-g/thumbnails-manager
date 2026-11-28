@@ -4,6 +4,7 @@ const labels = {
   jobs: 'Thumbnails',
   clients: 'Clientes',
   finance: 'Financeiro',
+  reports: 'Relatórios',
   companies: 'Empresas',
   deadlines: 'Prazos',
   tools: 'Ferramentas',
@@ -17,6 +18,7 @@ const statuses = {
   delivered: 'Entregue',
 };
 const paths = {
+  reports: 'M4 20V4h16v16z M8 16v-3 M12 16V8 M16 16v-5',
   tools: 'M4 4h16v16H4z M8 8h8 M12 8v8',
   notes: 'M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h4',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',

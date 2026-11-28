@@ -1,9 +1,37 @@
 import { seal, unseal } from './calendar.js';
+import { recordOverdue } from '../src/model.js';
 import { parsePortal, readProvider } from './providers.js';
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const names = { workview: 'Sharps', ohero: 'oHero' };
 const minute = 60_000;
+function withPortalHistory(jobs, previous, now) {
+  const before = new Map(previous.map((job) => [job.id, job]));
+  const at = new Date(now).toISOString();
+  return jobs.map((job) => {
+    if (job.kind === 'adjustment') return job;
+    const old = before.get(job.id);
+    const activityHistory = old?.activityHistory || [];
+    const status =
+      job.sourceStatus === 'approved'
+        ? 'approved'
+        : job.sourceStatus === 'rejected'
+          ? 'rejected'
+          : job.status;
+    if (old && (old.status !== job.status || old.sourceStatus !== job.sourceStatus)) {
+      const prior = { ...old, activityHistory };
+      recordOverdue(prior, now);
+      activityHistory.push({
+        type: status,
+        at: ((status === 'approved' || status === 'delivered') && job.completedAt) || at,
+      });
+    }
+    if (old && old.assignee !== job.assignee)
+      activityHistory.push({ type: 'assignee', at, detail: job.assignee || '' });
+    if (old && old.deadline !== job.deadline) recordOverdue({ ...old, activityHistory }, now);
+    return { ...job, activityHistory };
+  });
+}
 export async function syncIntegrations(env, { force = false, fetcher = fetch } = {}) {
   const { results } = await env.DB.prepare('SELECT * FROM integrations').all();
   for (const row of results) {
@@ -28,7 +56,13 @@ export async function syncIntegrations(env, { force = false, fetcher = fetch } =
       await env.DB.prepare(
         'UPDATE integrations SET snapshot=?,last_sync=?,error=NULL WHERE id=? AND version=? AND last_attempt=?',
       )
-        .bind(JSON.stringify(jobs), new Date().toISOString(), row.id, row.version, now)
+        .bind(
+          JSON.stringify(withPortalHistory(jobs, JSON.parse(row.snapshot), now)),
+          new Date().toISOString(),
+          row.id,
+          row.version,
+          now,
+        )
         .run();
     } catch {
       // Never persist upstream errors: they may contain the private portal token.

@@ -1,8 +1,12 @@
-const CACHE = 'thumbs-studio-v18';
+const CACHE = 'thumbs-studio-v20';
 const SHELL = [
   '/',
   '/index.html',
   '/src/app.js',
+  '/src/reports.js',
+  '/src/report-data.js',
+  '/src/automation.js',
+  '/src/alert-data.js',
   '/src/tools.js',
   '/src/ui.js',
   '/src/workspace.js',
@@ -68,7 +72,22 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  const { id, title, body, url } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      tag: id,
+      body,
+      data: { url },
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+    }),
+  );
+});
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(clients.openWindow('/#thumbnails'));
+  const allowed = ['/#thumbnails', '/#reports', '/#finance', '/#settings'];
+  const url = event.notification.data?.url;
+  event.waitUntil(clients.openWindow(allowed.includes(url) ? url : '/#thumbnails'));
 });

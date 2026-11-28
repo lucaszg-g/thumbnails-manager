@@ -3060,3 +3060,474 @@ dialog :is(button, a, input, select, textarea):focus-visible {
     }
   }
 }
+/* Management reports */
+.daily-earnings {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(16px, 2.2vw, 26px);
+  margin: 0 0 20px;
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: linear-gradient(110deg, var(--accent-soft), var(--surface) 55%);
+}
+.daily-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 13px;
+}
+.daily-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.daily-earnings h2 {
+  font-size: clamp(1rem, 2.2vw, 1.22rem);
+}
+.daily-earnings p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.daily-amount {
+  text-align: right;
+}
+.daily-amount strong {
+  color: var(--text);
+  font-size: clamp(1.4rem, 4vw, 2rem);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#studio-report {
+  --report-current: var(--accent);
+  --report-prior: #697d9d;
+  --report-up: #246f4a;
+  --report-down: #a83e31;
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+[data-theme='dark'] #studio-report {
+  --report-prior: #8195b9;
+  --report-up: #92d5aa;
+  --report-down: #ffad9f;
+}
+#studio-report > .panel,
+.report-kpi {
+  padding: clamp(16px, 2vw, 24px);
+  min-width: 0;
+}
+.report-heading,
+.report-controls,
+.report-actions,
+.report-forecast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.report-heading h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 3vw, 2rem);
+}
+.report-heading h2,
+.report-card h2 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+.report-muted,
+.report-context {
+  color: var(--muted);
+  font-size: 0.88rem;
+  margin: 5px 0 0;
+}
+.report-actions,
+.report-controls {
+  justify-content: flex-start;
+}
+.report-controls {
+  align-items: end;
+}
+.report-filters {
+  margin: 18px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.report-controls label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+.report-controls :is(input:not([type='checkbox']), select) {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface-alt);
+  font: inherit;
+}
+[data-theme='dark'] .report-controls :is(input, select) {
+  color-scheme: dark;
+}
+.report-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+.report-switch button {
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 11px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.report-switch button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.report-kpis {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.report-kpi {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.report-kpi > span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.report-kpi strong,
+.report-forecast strong {
+  font-size: clamp(1.18rem, 2.6vw, 1.8rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.report-kpi > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+.report-kpi small {
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+.report-trend {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: var(--surface-alt);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.report-trend[data-direction='up'] {
+  color: var(--report-up);
+  background: color-mix(in srgb, var(--report-up) 11%, var(--surface));
+}
+.report-trend[data-direction='down'] {
+  color: var(--report-down);
+  background: color-mix(in srgb, var(--report-down) 11%, var(--surface));
+}
+
+.report-chart-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  min-height: 52px;
+  margin: 16px 0;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.report-chart-detail > strong {
+  min-width: 9ch;
+}
+.report-chart-detail span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.report-chart-detail b {
+  color: var(--text);
+}
+.report-chart-detail i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--report-current);
+}
+.report-chart-detail span:last-child i {
+  border: 1px solid var(--report-prior);
+  background: color-mix(in srgb, var(--report-prior) 48%, transparent);
+}
+.report-plot-axis {
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-bottom: 6px;
+}
+.report-plot-scroll,
+.report-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+.report-plot {
+  position: relative;
+  min-width: calc(42px + var(--units) * 27px);
+  height: 242px;
+  padding: 10px 4px 0 46px;
+}
+.report-gridlines {
+  position: absolute;
+  inset: 10px 4px 29px 46px;
+  pointer-events: none;
+}
+.report-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--tick);
+  border-top: 1px dashed var(--line);
+}
+.report-tick span {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-55%);
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.report-points {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--units), minmax(0, 1fr));
+  height: 100%;
+}
+.report-points button {
+  display: grid;
+  grid-template-rows: 1fr 29px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border-radius: 6px;
+}
+.report-points button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--report-current) 12%, transparent);
+  color: var(--text);
+  font-weight: 700;
+}
+.report-points button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.report-point-bars {
+  display: block;
+  position: relative;
+  height: 100%;
+}
+.report-point-bars i {
+  position: absolute;
+  bottom: var(--bottom);
+  height: var(--height);
+  width: 30%;
+  max-width: 24px;
+  border-radius: 3px 3px 0 0;
+}
+.report-point-bars .current {
+  right: 52%;
+  background: var(--report-current);
+}
+.report-point-bars .previous {
+  left: 52%;
+  background: color-mix(in srgb, var(--report-prior) 65%, transparent);
+}
+.report-point-label {
+  align-self: center;
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+.report-details {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.report-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+.report-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  margin-top: 10px;
+}
+.report-table :is(th, td) {
+  padding: 10px 9px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.report-table :is(th, td):first-child {
+  text-align: left;
+}
+.report-table thead {
+  color: var(--muted);
+}
+.report-company-amount {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+.report-company-amount span {
+  width: min(var(--share), 100%);
+  height: 3px;
+  border-radius: 4px;
+  background: var(--report-current);
+}
+.activity-panel details {
+  margin-top: 12px;
+}
+.activity-panel summary {
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  .report-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .daily-earnings {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .daily-amount {
+    grid-column: 2;
+    text-align: left;
+  }
+  .report-filters > label {
+    flex: 1 1 135px;
+  }
+}
+@media print {
+  body:has(#studio-report)
+    :is(
+      .sidebar,
+      .topbar,
+      .pagefooter,
+      #sync-status,
+      .report-actions,
+      .report-filters,
+      .report-switch,
+      #studio-content > :not(#studio-report)
+    ) {
+    display: none !important;
+  }
+  body:has(#studio-report) :is(.shell, .main, .content) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  #studio-report,
+  #studio-report * {
+    color: #141726 !important;
+    box-shadow: none !important;
+  }
+  #studio-report {
+    --report-current: #4b38b4;
+    --report-prior: #687a98;
+    print-color-adjust: exact;
+  }
+  #studio-report .panel {
+    background: #fff !important;
+    border-color: #ddd !important;
+    break-inside: avoid;
+  }
+  .report-plot,
+  .report-table {
+    min-width: 0;
+  }
+  .report-point-label {
+    font-size: 0.64rem;
+  }
+  .report-table :is(th, td) {
+    white-space: normal;
+  }
+}
+
+.automation-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+#automation-form {
+  padding: 0;
+}
+#automation-form fieldset {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+#automation-form input[type='checkbox'] {
+  width: auto;
+  margin-right: 4px;
+}
+.automation-recipient {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.report-controls .automation-active {
+  display: flex;
+  align-items: center;
+  align-self: center;
+}
+#automation-form [data-add-recipient] {
+  margin-top: 8px;
+}
+
+.automation-mail {
+  margin: 22px 0 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.automation-mail-state {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 700;
+}
+.automation-mail-state[data-ready='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}

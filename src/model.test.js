@@ -78,7 +78,7 @@ test('troca rápida de status registra histórico e pausa o cronômetro na entre
   assert.equal(job.statusHistory.length, 1);
   assert.equal(setJobStatus(job, 'unknown', 9000), false);
   for (let i = 0; i < 30; i++) setJobStatus(job, i % 2 ? 'review' : 'production', 10000 + i);
-  assert.equal(job.statusHistory.length, 20);
+  assert.equal(job.statusHistory.length, 31);
 });
 test('preço padrão respeita moeda, aceita zero e preserva trabalhos já negociados', () => {
   const client = { defaultValue: 75, defaultCurrency: 'BRL' };

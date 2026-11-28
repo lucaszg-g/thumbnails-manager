@@ -16,6 +16,7 @@
       "database_id": "bbed656b-8236-4ca4-bb60-b8221a7d2c21",
     },
   ],
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": { "APP_ORIGIN": "https://thumbs-studio.thumbs-manager.workers.dev" },

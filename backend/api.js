@@ -1,3 +1,4 @@
+import { handleAutomationAPI } from './automation.js';
 import { validate, fetchMarketQuote } from '../src/model.js';
 import { calendarCallback, handleCalendarAPI, syncCalendar } from './calendar.js';
 import { handleIntegrationsAPI } from './integrations.js';
@@ -44,6 +45,8 @@ export async function handleAPI(request, env, ctx) {
   if (!env.LOCAL && !(await authorized(request, env.ACCESS_KEY)))
     return json({ error: 'Senha incorreta. Tente novamente.' }, 401);
   try {
+    const automationResponse = await handleAutomationAPI(request, env);
+    if (automationResponse) return automationResponse;
     const integrationResponse = await handleIntegrationsAPI(request, env);
     if (integrationResponse) return integrationResponse;
     const calendarResponse = await handleCalendarAPI(request, env, ctx);

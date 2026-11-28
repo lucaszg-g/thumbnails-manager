@@ -118,7 +118,7 @@ O Worker sincroniza após gravações e por cron a cada cinco minutos, em lotes 
 
 A integração é unidirecional: altere os trabalhos no app. Mudanças no Google não alteram os registros do estúdio. Etapas de produção exigem confirmação humana; o indicador de atraso e “Aguardando pagamento” são calculados automaticamente. O card em Thumbnails reúne entregas sem pagamento e filtra esses trabalhos.
 
-Avisos **neste dispositivo** são opcionais e pedem permissão ao clicar no botão. Funcionam com o app aberto, uma hora antes e após o vencimento, sem repetir o mesmo alerta. Não há Web Push em segundo plano; para avisos com o app fechado, conclua a conexão com o Google. A entrega de notificações depende das permissões e configurações do Google, navegador e sistema operacional.
+Avisos **neste dispositivo** são opcionais e pedem permissão ao clicar no botão. Funcionam com o app aberto, uma hora antes e após o vencimento, sem repetir o mesmo alerta. A seção **Notificações do estúdio** permite configurar Web Push em segundo plano separadamente. A entrega de notificações depende das permissões e configurações do Google, navegador e sistema operacional.
 
 As credenciais OAuth e os tokens ficam criptografados em tabelas separadas no D1, usando AES-256-GCM. Não entram na API de registros, no backup exportado nem no bundle. A chave de criptografia é o secret `CALENDAR_ENCRYPTION_KEY`; a cópia local está em `data/calendar-encryption-key.txt`, ignorada pelo Git. Preserve essa chave em atualizações. `node scripts/prepare-key.mjs` prepara os secrets sem imprimi-los e rejeita chaves locais inconsistentes. Execute as migrações antes de publicar novas versões. O modo local não conecta o Google por padrão; faça a configuração no endereço HTTPS publicado.
 
@@ -129,3 +129,10 @@ Referências: [escopo restrito às agendas do app](https://developers.google.com
 Use o botão Claro/Escuro no topo para alternar o tema. Na edição de cada thumbnail escolha a moeda, e na tabela use ▷ para iniciar o cronômetro ou “anexos” para salvar arquivos e links. O contato adicional fica no cadastro do cliente. A cotação pode ser atualizada pela faixa no topo ou por Configurações.
 
 As fontes do Google são opcionais e têm alternativas locais. O carregamento offline mantém a interface; as APIs privadas nunca entram no cache do service worker.
+
+## Relatórios e automações
+
+- **Visão geral** e **Financeiro** exibem os recebimentos pela data de pagamento no horário de Brasília. **Relatórios** oferece o recorte mensal ou anual, geral ou por empresa, com exportação PDF, Excel e impressão. A produção considera entregas e aprovações reportadas como concluídas no portal.
+- Para **Web Push**, gere as chaves com `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` (por exemplo, um contato do estúdio com prefixo `mailto:`) no servidor. Use HTTPS fora de localhost e ative o push em **Configurações** em cada dispositivo. Em navegadores móveis que exigem instalação, instale o app na tela inicial primeiro.
+- Para **e-mail mensal**, configure `RESEND_API_KEY` e `REPORT_FROM_EMAIL` com um remetente autorizado no Resend. Cadastre e ative cada destinatário em **Configurações**. O servidor envia o fechamento a partir de 00h10 do dia 1, no horário de Brasília, com reprocessamento na primeira semana. O PDF contém o mês encerrado e o acumulado daquele ano. O histórico de tentativas aparece em Configurações. Mantenha o servidor local em execução se quiser que ele execute a automação; no Cloudflare, o cron já está configurado.
+- No modo local, defina as variáveis no arquivo `.env` ignorado pelo Git ou no ambiente e execute `npm start`. No Cloudflare, configure as variáveis privadas como secrets e aplique a migração D1 antes de publicar.
