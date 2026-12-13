@@ -93,6 +93,58 @@ export function renderForecast(data) {
   const f = monthlyForecast(combinedJobs(data), data.rate);
   return `<section class="panel forecast"><div><h2>Previsão até o fim do mês</h2><p>${f.count ? 'A estimativa soma o valor das entregas e aprovações do mês à média diária multiplicada pelos dias úteis restantes.' : 'A estimativa começa quando houver uma entrega ou aprovação neste mês.'}</p></div><div class="forecast-metrics"><span>Estimativa<strong>${f.count ? brl(f.projected) : '—'}</strong></span><span>Gerado no mês<strong>${brl(f.accrued)}</strong></span><span>Média por dia útil<strong>${f.count ? brl(f.daily) : '—'}</strong></span><span>Dias úteis restantes<strong>${f.remaining}</strong></span></div></section>`;
 }
+export function queueEstimate(jobs, rate) {
+  const eligible = jobs.filter(
+    (job) =>
+      job.status === 'briefing' &&
+      job.kind !== 'adjustment' &&
+      !job.completedAt &&
+      !job.paidAt &&
+      !job.paid &&
+      !(job.received > 0) &&
+      !['paid', 'partial'].includes(job.paymentStatus) &&
+      !job.timerStartedAt &&
+      !(job.elapsedMs > 0) &&
+      !Object.values(job.stageElapsedMs ?? {}).some((duration) => duration > 0) &&
+      !job.statusHistory?.some(({ status }) =>
+        ['production', 'review', 'delivered'].includes(status),
+      ) &&
+      (job.source === 'workview' ? job.sourceStatus === 'pending' : true) &&
+      (job.source === 'ohero' ? job.sourceStatus === 'todo' : true),
+  );
+  const seen = new Set();
+  let cents = 0;
+  let priced = 0;
+  let unpriced = 0;
+  let unconverted = 0;
+  for (const job of eligible) {
+    const key = JSON.stringify([job.source ?? 'own', job.id]);
+    if (job.id && seen.has(key)) continue;
+    if (job.id) seen.add(key);
+    const currency = job.currency || 'USD';
+    if (!Number.isFinite(job.value) || job.value <= 0) {
+      unpriced++;
+    } else if (currency !== 'BRL' && (currency !== 'USD' || !Number.isFinite(rate) || rate <= 0)) {
+      unconverted++;
+    } else {
+      cents += Math.round(job.value * (currency === 'USD' ? rate : 1) * 100);
+      priced++;
+    }
+  }
+  return { total: cents / 100, priced, unpriced, unconverted };
+}
+
+export function renderQueueEstimate(data) {
+  const all = combinedJobs(data);
+  const f = queueEstimate(all, data.rate);
+  const total = f.priced ? brl(f.total) : '—';
+  const blocked = f.unconverted ? `${f.unconverted} sem conversão para reais` : '';
+  const stale = state.companies.some((company) => company.error)
+    ? ' Há uma empresa com dados desatualizados.'
+    : '';
+  return `<section class="panel forecast" aria-label="Estimativa da fila"><div><h2>Estimativa da fila</h2><p>Thumbnails que ainda não começaram, de todos os períodos. É uma previsão, não um valor aprovado ou recebido.${stale}</p></div><div class="forecast-metrics"><span>Valor estimado<strong>${total}</strong></span><span>Incluídas na soma<strong>${f.priced}</strong></span><span>Sem valor informado<strong>${f.unpriced}</strong></span></div>${blocked ? `<p>${blocked}</p>` : ''}</section>`;
+}
+
 export function integrationTotals(jobs, rate) {
   const result = { total: 0, received: 0, pending: 0, projected: 0, count: 0 };
   for (const j of jobs) {

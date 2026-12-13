@@ -22,6 +22,7 @@ import {
   outsideFinance,
   jobsInPeriod,
   renderForecast,
+  renderQueueEstimate,
 } from './integrations.js';
 import { dailyCard, updateDailyCard, renderReports, bindReports } from './reports.js';
 import { studioDay } from './report-data.js';
@@ -715,6 +716,7 @@ function content() {
       ) +
       dailyCard() +
       (renderIntegrationSummary(data, month) || stats()) +
+      renderQueueEstimate(data) +
       renderForecast(data) +
       /* HTML */ `<div class="middle">${chart()}${dueList()}</div>` +
       table() +
@@ -748,6 +750,7 @@ function content() {
       dailyCard() +
       (renderIntegrationSummary(data, month) ||
         monthPicker(data.jobs, month) + stats(selectedJobs())) +
+      renderQueueEstimate(data) +
       renderForecast(data) +
       chart() +
       `<div class="finance-charts">${financialBreakdown(financeJobs, data.rate)}${financeByOrigin(financeJobs, data.rate)}</div>` +
