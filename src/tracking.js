@@ -1,7 +1,6 @@
 const refresh = document.querySelector('#refresh');
 const message = document.querySelector('#message');
 let main = document.querySelector('main');
-let filter = 'all';
 let synced = performance.now();
 function countdown() {
   const now = Number(main.dataset.now) + performance.now() - synced;
@@ -14,17 +13,10 @@ function countdown() {
         : `Em cerca de ${hours ? hours + 'h ' : ''}${mins % 60 || !hours ? (mins % 60) + ' min' : ''}`;
   }
 }
-function select(value) {
-  const buttons = [...main.querySelectorAll('[data-filter]')];
-  filter = buttons.some((b) => b.dataset.filter === value) ? value : 'all';
-  for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
-  for (const el of main.querySelectorAll('[data-status]'))
-    el.hidden = filter !== 'all' && filter !== el.dataset.status;
-}
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-filter]');
-  if (b) select(b.dataset.filter);
-  if (e.target.closest('.mine a')) select('all');
+  const link = e.target.closest('.mine a');
+  const section = link && document.getElementById(link.hash.slice(1))?.closest('details');
+  if (section) section.open = true;
 });
 let updating = false;
 async function update(checkOnly = false) {
@@ -56,7 +48,7 @@ async function update(checkOnly = false) {
       .querySelector('main[data-now]');
     if (!next) throw Error();
     const focused = document.activeElement;
-    const focusId = focused.closest('article')?.id;
+    const focusId = focused.matches('summary') && focused.closest('details[id], article')?.id;
     for (const details of main.querySelectorAll('details[open]')) {
       const dest = details.id
         ? next.querySelector('#' + details.id)
@@ -67,9 +59,6 @@ async function update(checkOnly = false) {
     main = next;
     synced = performance.now();
     countdown();
-    select(filter);
-    if (focused.dataset.filter)
-      main.querySelector(`[data-filter="${filter}"]`)?.focus({ preventScroll: true });
     if (focusId) main.querySelector('#' + focusId + ' summary')?.focus({ preventScroll: true });
     message.textContent = '';
   } catch {

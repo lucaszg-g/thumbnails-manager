@@ -161,7 +161,7 @@ export async function queueAPI(env, action, token, version) {
         return bad();
       await db
         .prepare(
-          'INSERT INTO queue_links(job,owner,token,expires,until_job,show_titles,show_notice) VALUES(?,?,?,?,?,?,?)',
+          'INSERT INTO queue_links(job,owner,token,expires,until_job,show_titles,show_others,show_notice) VALUES(?,?,?,?,?,?,?,?)',
         )
         .bind(
           key,
@@ -170,6 +170,7 @@ export async function queueAPI(env, action, token, version) {
           minutes === null ? null : now + minutes * 60000,
           until,
           Number(action.showTitles === true),
+          Number(action.showOthers === true),
           Number(
             action.showNotice === undefined
               ? ['workview', 'ohero'].includes(owner)

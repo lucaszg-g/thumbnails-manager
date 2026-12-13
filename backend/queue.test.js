@@ -196,7 +196,7 @@ test('acompanhamento limita os títulos ao escopo autorizado e preserva as entre
       approvedAt: `2026-12-0${i + 1}T12:00:00Z`,
     })),
   ];
-  await DB.prepare('UPDATE workspace SET data=? WHERE id=1').bind(JSON.stringify({ jobs })).run();
+  await DB.prepare('UPDATE workspace SET data=? WHERE id=1').bind(JSON.stringify({ jobs, clients: [{ id: 'b', name: 'Empresa & B' }] })).run();
   const request = (path, body) =>
     handleAPI(
       new Request(
@@ -211,9 +211,9 @@ test('acompanhamento limita os títulos ao escopo autorizado e preserva as entre
       ),
       { DB, ACCESS_KEY: 'private-secret' },
     );
-  async function share(key, showTitles) {
+  async function share(key, showTitles, showOthers) {
     const data = await (
-      await request('queue', { type: 'share', owner: 'own:a', key, showTitles })
+      await request('queue', { type: 'share', owner: 'own:a', key, showTitles, showOthers })
     ).json();
     return (await request('acompanhar/' + data.links[0].token)).text();
   }
@@ -223,8 +223,16 @@ test('acompanhamento limita os títulos ao escopo autorizado e preserva as entre
   const group = await share(null, true);
   assert.match(group, /Correção/);
   assert.match(group, /Finalizado 5/);
+  assert.equal((group.match(/class="progress"/g) || []).length, 1);
+  assert.match(group, /<details class="fold" id="deliveries"><summary>.*Últimas entregas <b>5/);
+  assert.match(group, /<section class="studio" id="studio">/);
   assert.equal((group.match(/data-status="delivered"/g) || []).length, 5);
   assert.doesNotMatch(group, /Não publicar|Finalizado 0|<teste>/);
+  assert.doesNotMatch(group, /Empresa &amp; B/);
+  assert.match(group, /Não há próxima thumbnail/);
+  const visible = await share(null, false, true);
+  assert.match(visible, /Empresa &amp; B · Não publicar/);
+  assert.doesNotMatch(visible, /Projeto|Correção|Finalizado/);
   const anonymous = await share(null, false);
   assert.match(anonymous, /Thumbnail #/);
   assert.doesNotMatch(anonymous, /Projeto|Correção|Finalizado|Não publicar/);

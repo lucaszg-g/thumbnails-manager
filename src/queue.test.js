@@ -85,10 +85,13 @@ test('painel salva ordem manual, recupera ordem automática e copia o link indiv
   assert.equal(q('[name=showNotice]').checked, false);
   assert.equal(q('[name=owner]').value, 'own:c');
   assert.equal(q('[name=showTitles]').checked, false);
+  assert.equal(q('[name=showOthers]').checked, false);
+  q('[name=showOthers]').click();
   q('[name=showTitles]').click();
   q('#queue-share').requestSubmit();
   await flush();
   assert.match(q('.q-link').textContent, /Títulos visíveis/);
+  assert.match(q('.q-link').textContent, /Outros clientes e títulos visíveis/);
   q('[data-copy]').click();
   await flush();
   assert.equal(copied, q('.q-link a').href);

@@ -57,7 +57,11 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
     }),
   );
   const active = mine.filter((r) => r.eta);
-  const featured = active[0] || mine[0];
+  const featured = active.find((r) => r.status === 'production') || (link.job && !active.length && mine[0]);
+  const current = !featured && active.length && rows.find((r) => r.status === 'production');
+  const waiting = active.filter((r) => r !== featured);
+  const reviews = mine.filter((r) => r.status === 'review' && r !== featured);
+  const delivered = mine.filter((r) => r.status === 'delivered' && r !== featured);
   const position = (r) => `${rows.indexOf(r) + 1}ª posição`;
   function info(r) {
     if (r.eta) return `${position(r)}${r.started ? ' · Iniciada ' + stamp(r.started, now) : ''}`;
@@ -73,28 +77,36 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
     return `<div class="progress" aria-hidden="true">${['Fila', 'Produção', 'Revisão', 'Entrega'].map((text, i) => `<span class="${i < index || index === 3 ? 'done' : i === index ? 'current' : ''}"><i></i>${text}</span>`).join('')}</div>`;
   }
   function card(r) {
-    return `<article id="item-${ids.get(r)}" data-status="${r.status}" class="work ${r.status} ${r === featured ? 'featured' : ''}">
+    return `<article id="item-${ids.get(r)}" data-status="${r.status}" class="work ${r.status} featured">
  <div class="overview"><div>${pill(r.status)}<h2>${names.get(r)}</h2><p>${info(r)}</p></div>${timing(r)}</div>
  ${progress(r)}
  ${r.eta ? `<details><summary>Como estimamos o horário</summary><p>A média é de 1 hora por thumbnail. A previsão inclui a fila à frente e desconta o tempo trabalhado. Pausas e revisões podem mudar o horário.</p></details>` : ''}</article>`;
   }
   const groups = new Map();
+  const other = (r) => link.show_others === 1
+    ? `${esc(r.group || 'Avulso')} · ${esc(r.title || 'Sem título')}`
+    : `Grupo ${groups.get(r.owner)}`;
   const queue = rows
     .map((r, i) => {
       if (!groups.has(r.owner)) groups.set(r.owner, groups.size + 1);
       return `<li class="${names.has(r) ? 'mine' : ''}"><span class="rank">${r.eta ? i + 1 : '–'}</span>
- <div>${names.has(r) ? `<a href="#item-${ids.get(r)}">Sua thumbnail · ${names.get(r)}</a>` : `Grupo ${groups.get(r.owner)}`}<small>${stages[r.status][0]}</small></div>
+ <div>${names.has(r) ? `<a href="#item-${ids.get(r)}">Sua thumbnail · ${names.get(r)}</a>` : other(r)}<small>${stages[r.status][0]}</small></div>
  <b>${r.eta ? `${day(r.eta) === day(now) ? '' : day(r.eta) + ' · '}${hour(r.eta)}` : 'Em revisão'}</b></li>`;
     })
     .join('');
-  const filters = Object.entries(stages)
-    .map(([status, [name]]) => {
-      const count = mine.filter((r) => r.status === status).length;
-      return count
-        ? `<button data-filter="${status}" aria-pressed="false">${name} <b>${count}</b></button>`
-        : '';
-    })
-    .join('');
+  function section(id, label, items, preview = '') {
+    if (!items.length) return '';
+    const list = items.map((r) => `<li id="item-${ids.get(r)}" data-status="${r.status}">
+      <span class="rank">${r.eta ? rows.indexOf(r) + 1 : icon(stages[r.status][1])}</span>
+      <div>${names.get(r)}${r.eta ? '<small>' + stages[r.status][0] + '</small>' : ''}</div>
+      <b>${r.eta ? stamp(r.eta, now) : r.status === 'delivered' ? info(r) : ''}</b></li>`).join('');
+    return `<details class="fold" id="${id}"><summary>${preview}<span class="label">${label} <b>${items.length}</b></span></summary><ol>${list}</ol></details>`;
+  }
+  const next = waiting.find((r) => r.status === 'briefing');
+  const preview = `<span class="upcoming"><span><small>Próxima na fila${next ? ' · ' + position(next) : ''}</small><strong>${next ? names.get(next) : 'Não há próxima thumbnail'}</strong></span>${next ? '<span><small>Previsão</small>' + stamp(next.eta, now) + '</span>' : ''}</span>`;
+  const last = delivered[0];
+  const recent = last ? `<span class="upcoming"><span><small>Última entrega</small><strong>${names.get(last)}</strong></span><span>${info(last)}</span></span>` : '';
+  const empty = (text) => `<div class="fold empty">${text}</div>`;
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
  <meta name="theme-color" content="#111321"><title>Suas thumbnails · Thumbs Studio</title>
  <link rel="stylesheet" href="/src/tracking.css"><script defer nonce="${nonce}" src="/src/tracking.js"></script></head>
@@ -104,12 +116,15 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
  <main data-now="${now}" data-version="${link.version}"><div class="heading"><h1>${link.job ? 'Sua thumbnail' : 'Suas thumbnails'}</h1><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
  ${link.notice ? `<aside class="availability" role="status">${icon('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2')}<div><small>Aviso do estúdio · ${stamp(link.notice_at, now)}${link.notice_until ? ' · Até ' + hour(link.notice_until) + ' (Brasília)' : ''}</small><strong>${esc(link.notice)}</strong></div></aside>` : ''}
  ${stale ? '<p class="warning">Uma das empresas está com dados desatualizados. Os horários podem mudar.</p>' : ''}
- ${mine.length > 1 ? `<nav aria-label="Filtrar trabalhos"><button data-filter="all" aria-pressed="true">Todas <b>${mine.length}</b></button>${filters}</nav>` : ''}
- <section class="cards">${mine.map(card).join('') || '<p>Nenhuma thumbnail disponível.</p>'}</section>
+ ${featured ? card(featured) : current ? `<article class="work featured production"><div class="overview"><div>${pill(current.status)}<h2>${other(current)}</h2><p>Agora no estúdio</p></div>${timing(current)}</div>${progress(current)}</article>` : '<article class="work featured"><h2>Nenhuma thumbnail em produção</h2></article>'}
+ <div class="pair">
+ ${section('pending', 'Ver fila completa', waiting, preview) || empty(preview)}
+ ${section('deliveries', 'Últimas entregas', delivered, recent) || empty(featured?.status === 'delivered' ? '<small>Entregas</small><strong>1 thumbnail entregue</strong>' : '<small>Entregas</small><strong>Nenhuma entrega ainda</strong>')}
+ </div>
+ ${section('reviews', 'Em revisão', reviews)}
+ <section class="studio" id="studio"><h2>Fila do estúdio <span>${rows.length}</span></h2>
+ ${rows.length ? `<p>Seus trabalhos estão destacados.${link.show_others ? '' : ' Cada grupo representa outro cliente ou empresa.'}</p><ol>${queue}</ol>` : '<p>A fila está vazia.</p>'}</section>
  ${priorityGuide(settings)}
- <section class="studio"><h2>Fila do estúdio <span>${rows.length}</span></h2>
- <p>Seus trabalhos estão destacados. Cada grupo representa outro cliente ou empresa.</p>
- ${rows.length ? `<ol>${queue}</ol>` : '<p>A fila está vazia.</p>'}</section>
  <footer>Horário de Brasília · Verificação automática a cada 10 segundos</footer></main></body></html>`;
   return new Response(html, {
     headers: {
