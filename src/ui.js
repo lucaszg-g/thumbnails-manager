@@ -2,6 +2,7 @@
 const labels = {
   dashboard: 'Visão geral',
   jobs: 'Thumbnails',
+  queue: 'Fila de produção',
   clients: 'Clientes',
   finance: 'Financeiro',
   reports: 'Relatórios',
@@ -18,6 +19,9 @@ const statuses = {
   delivered: 'Entregue',
 };
 const paths = {
+  share:
+    'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M8.6 10.5l6.8-4M8.6 13.5l6.8 4',
+  queue: 'M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1',
   reports: 'M4 20V4h16v16z M8 16v-3 M12 16V8 M16 16v-5',
   tools: 'M4 4h16v16H4z M8 8h8 M12 8v8',
   notes: 'M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h4',
@@ -71,6 +75,15 @@ const initials = (name) =>
     .map((n) => n[0])
     .join('')
     .toUpperCase();
+// The portal ID distinguishes companies from clients with identical names.
+export function originMark(source, name = '', color = '') {
+  const logo = source === 'workview' ? 'sharps' : source === 'ohero' ? 'ohero' : '';
+  if (logo)
+    return `<img class="origin-mark" src="/icons/${logo}.png" width="22" height="22" alt="Empresa" draggable="false">`;
+  if (!name) return '';
+  const style = /^#[0-9a-f]{6}$/i.test(color) ? ` style="background:${color};color:white"` : '';
+  return `<i class="origin-mark" aria-hidden="true"${style}>${esc(initials(name))}</i>`;
+}
 function duration(ms) {
   const seconds = Math.floor(ms / 1000);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]

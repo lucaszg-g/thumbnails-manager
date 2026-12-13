@@ -1,4 +1,4 @@
-import { esc, money, initials, statuses, duration } from './ui.js';
+import { esc, money, initials, statuses, duration, originMark } from './ui.js';
 import {
   deadlineState,
   dueTimestamp,
@@ -74,7 +74,7 @@ export function viewSwitcher(view) {
   return /* HTML */ `<div class="work-viewbar">
     <div>
       <span class="eyebrow">SEU FLUXO CRIATIVO</span>
-      <p>Arraste um cartão ou use o seletor para mudar a etapa.</p>
+      <p>Arraste seus cartões para mudar a etapa. Os das empresas são atualizados pelo portal.</p>
     </div>
     <div class="view-switch" role="group" aria-label="Visualização de trabalhos">
       <button data-view="board" class="${view === 'board' ? 'active' : ''}">▥ Quadro</button
@@ -120,7 +120,7 @@ export function renderBoard(jobs, clients, options) {
             id="search"
             type="search"
             aria-label="Buscar trabalho ou cliente"
-            placeholder="Buscar trabalho ou cliente…"
+            placeholder="Buscar na fila…"
             value="${esc(options.query)}" /></label
         ><select id="client-filter" aria-label="Filtrar por cliente">
           <option value="">Todos os clientes</option>
@@ -152,6 +152,17 @@ export function renderBoard(jobs, clients, options) {
               ${
                 items
                   .map((job) => {
+                    if (job.readOnly) {
+                      const deadline = job.deadline ? deadlineState(job).label : 'Sem prazo';
+                      return `<article class="job-card company-card">
+                      <div class="job-card-top"><span class="card-client">${originMark(job.source)}${esc(job.company)}</span><span class="company-lock" title="Alterações apenas no portal da empresa">Somente leitura</span></div>
+                      ${job.thumbnail ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(job.thumbnail)}" alt="">` : ''}
+                      <h3 class="job-card-title">${esc(job.title)}</h3>
+                      <small>${esc(job.client)}</small>
+                      <div class="company-state">${esc(job.portalStatus)}</div>
+                      <div class="card-price"><strong>${money(job.value, job.currency)}</strong><small>${job.paid ? 'Recebido' : job.paymentStatus === 'partial' ? 'Pagamento parcial' : 'A receber'}</small></div>
+                      <div class="card-deadline">${deadline}</div></article>`;
+                    }
                     const client = clients.find((c) => c.id === job.clientId);
                     const price = priceBreakdown(job);
                     const automatic = workflowState(job);
@@ -276,7 +287,7 @@ export function renderActivity(jobs, now = new Date(), expanded = false) {
     items
       .map(({ event, job }) => {
         const body = `<span class="column-dot ${esc(event.type)}"></span>
-      <div><strong>${esc(job.title)}</strong><small>${esc(job.company && job.source !== 'own' ? job.company : job.client)} · ${esc(labels[event.type])}${event.type === 'assignee' ? ' · ' + esc(event.detail || 'Sem responsável') : ''}</small>
+      <div><strong>${esc(job.title)}</strong><small>${originMark(job.source, job.client)}${esc(job.company && job.source !== 'own' ? job.company : job.client)} · ${esc(labels[event.type])}${event.type === 'assignee' ? ' · ' + esc(event.detail || 'Sem responsável') : ''}</small>
       <time datetime="${esc(event.at)}">${esc(
         event.at.length === 10
           ? event.at.split('-').reverse().join('/')

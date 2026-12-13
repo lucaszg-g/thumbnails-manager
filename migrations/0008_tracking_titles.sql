@@ -1,0 +1,1 @@
+ALTER TABLE queue_links ADD COLUMN show_titles INTEGER NOT NULL DEFAULT 0;

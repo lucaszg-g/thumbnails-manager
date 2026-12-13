@@ -17,6 +17,13 @@ import {
   renderQueueEstimate,
 } from './integrations.js';
 
+test('o ícone depende da integração, mesmo com nomes iguais', () => {
+  assert.match(ui.originMark('workview', 'Sharps'), /sharps\.png/);
+  assert.match(ui.originMark('ohero', 'Nome personalizado'), /ohero\.png/);
+  assert.match(ui.originMark('own:1', 'Sharps'), />S<\/i>/);
+  assert.doesNotMatch(ui.originMark('own', 'oHero'), /<img/);
+});
+
 test('interface migra dados e apresenta valores separados; cotação conserva cache na falha', async () => {
   const fixture = {
     rate: 5,
@@ -73,6 +80,7 @@ test('interface migra dados e apresenta valores separados; cotação conserva ca
     renderAutomation,
     bindAutomation,
     combinedJobs,
+    integratedCompanies: () => [],
     companyStatus,
     outsideFinance,
     jobsInPeriod,

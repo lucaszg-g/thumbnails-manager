@@ -1,4 +1,4 @@
-﻿import { esc, icon, money } from './ui.js';
+﻿import { esc, icon, money, originMark } from './ui.js';
 import {
   buildReport,
   completedDay,
@@ -174,7 +174,7 @@ function comparison(report) {
         report.comparison
           .map((row) => {
             const [direction, text] = trend(row.earned, row.previous.earned);
-            return `<tr><th scope="row">${esc(row.name)}</th><td><div class="report-company-amount">${brl(row.earned)}
+            return `<tr><th scope="row">${originMark(row.id)}${esc(row.name)}</th><td><div class="report-company-amount">${brl(row.earned)}
           <span aria-hidden="true" style="--share:${(Math.abs(row.earned) / max) * 100}%"></span></div></td>
           <td><span class="report-trend" data-direction="${direction}">${text}</span></td><td>${brl(row.received)}</td>
           <td>${brl(row.outstanding)}</td><td>${integer.format(row.thumbnails)}</td><td>${valueOrDash(row.onTime, (v) => v + '%')}</td></tr>`;

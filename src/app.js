@@ -1,3 +1,4 @@
+import { bindQueue, createNoticePopup } from './queue.js';
 import {
   renderTools,
   bindTools,
@@ -39,7 +40,18 @@ import {
   renderPaymentSummary,
 } from './workspace.js';
 import { extrasSection, bindPriceEditor } from './price-editor.js';
-import { labels, statuses, icon, esc, money, date, initials, duration, modalHeader } from './ui.js';
+import {
+  labels,
+  statuses,
+  icon,
+  esc,
+  money,
+  date,
+  initials,
+  duration,
+  modalHeader,
+  originMark,
+} from './ui.js';
 import {
   connect,
   queue,
@@ -207,14 +219,40 @@ function navigate(next) {
   filter = 'all';
   query = '';
   clientFilter = '';
-  month = today().slice(0, 7);
+  month = next === 'jobs' ? 'open' : today().slice(0, 7);
   render();
 }
-function selectedJobs() {
-  return data.jobs.filter(
+function thumbnailJobs() {
+  return combinedJobs(data)
+    .filter((j) => j.kind !== 'adjustment')
+    .map((j) =>
+      j.source === 'own'
+        ? j
+        : {
+            ...j,
+            readOnly: true,
+            clientId: 'company:' + j.source,
+            paid: j.paymentStatus === 'paid',
+            portalStatus: companyStatus(j),
+            created: j.created.slice(0, 10),
+          },
+    );
+}
+function thumbnailClients(jobs) {
+  const companies = new Map(jobs.filter((j) => j.readOnly).map((j) => [j.clientId, j.company]));
+  return [
+    ...data.clients,
+    ...Array.from(companies, ([id, name]) => ({ id, name: name + ' · Empresa' })),
+  ];
+}
+function currentWork(j) {
+  return j.status !== 'delivered' || j.created.startsWith(today().slice(0, 7));
+}
+function selectedJobs(jobs = data.jobs) {
+  return jobs.filter(
     (j) =>
       (!clientFilter || j.clientId === clientFilter) &&
-      (month === 'all' || j.created.slice(0, 7) === month),
+      (month === 'all' || (month === 'open' && currentWork(j)) || j.created.slice(0, 7) === month),
   );
 }
 // Page rendering
@@ -222,6 +260,8 @@ function render() {
   document.documentElement.dataset.theme = theme;
   applyPalette();
   const pending = data.jobs.filter((j) => !j.paid).length;
+  const board = thumbnailJobs();
+  const boardCount = board.filter(currentWork).length;
   document.querySelector('#app').innerHTML = /* HTML */ `<div class="shell">
     <aside class="sidebar">
       <div class="brand">
@@ -238,7 +278,7 @@ function render() {
                 class="${page === key ? 'active' : ''}"
                 ${page === key ? 'aria-current="page"' : ''}
               >
-                ${icon(key)}${label}${key === 'jobs' && data.jobs.length ? /* HTML */ `<span class="count">${monthlyJobs(data.jobs).length}</span>` : ''}${key === 'finance' && pending ? /* HTML */ `<span class="count">${pending}</span>` : ''}
+                ${icon(key)}${label}${key === 'jobs' && boardCount ? /* HTML */ `<span class="count">${boardCount}</span>` : ''}${key === 'finance' && pending ? /* HTML */ `<span class="count">${pending}</span>` : ''}
               </button>`,
           )
           .join('')}
@@ -274,7 +314,7 @@ function render() {
         ${corrupt ? '<div class="notice">O backup salvo não pôde ser lido. Ele foi preservado no navegador. Importe um backup válido em Configurações antes de cadastrar novos dados.</div>' : ''}
         <div id="sync-status">${syncBanner()}</div>
         <div id="studio-content" ${locked() ? 'inert' : ''}>
-          ${rateStrip()}${activeTimer()}${content()}
+          ${rateStrip()}${activeTimer()}${content(board)}
         </div>
         <footer class="pagefooter">
           <span>Feito para quem transforma ideias em cliques.</span
@@ -284,6 +324,7 @@ function render() {
     </main>
   </div>`;
   bind();
+  noticePopup?.sync();
   document.querySelectorAll('[data-palette-choice]').forEach((button) => {
     button.onclick = () => choosePalette(button.dataset.paletteChoice);
   });
@@ -317,6 +358,7 @@ function render() {
   if (!locked()) {
     bindTools(api, toast);
     bindNotes(data, persist, render, toast);
+    if (page === 'queue') bindQueue(api, toast, data.clients, noticePopup?.receive);
     bindDeadlineCalendar(render, (id) => openForm('job', id));
   }
   document.querySelectorAll('[data-month]').forEach(
@@ -483,7 +525,7 @@ function dueList(full = false) {
               <div class="deadlinecopy">
                 <strong>${esc(j.title)}</strong
                 ><small
-                  >${esc(j.company || j.client)}${j.company ? ' · ' + esc(companyStatus(j)) : ''}</small
+                  >${originMark(j.source, j.client, client(j.clientId)?.color)}${esc(j.source === 'own' ? j.client : j.company)}${j.company ? ' · ' + esc(companyStatus(j)) : ''}</small
                 >
               </div>
               ${dueBadge(j)}${
@@ -504,8 +546,8 @@ function dueList(full = false) {
     }
   </section>`;
 }
-function visibleJobs() {
-  return selectedJobs()
+function visibleJobs(source) {
+  return selectedJobs(source)
     .filter(
       (j) =>
         (filter === 'all' ||
@@ -515,13 +557,15 @@ function visibleJobs() {
           (filter === 'soon' && deadlineState(j).tone === 'urgent') ||
           (filter === 'high' && j.priority === 'high') ||
           filter === j.status) &&
-        `${j.title} ${client(j.clientId).name}`.toLowerCase().includes(query.toLowerCase()),
+        `${j.title} ${j.readOnly ? j.company + ' ' + j.client : client(j.clientId).name}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
     )
     .sort((a, b) => b.created.localeCompare(a.created));
 }
 
-function table() {
-  let jobs = visibleJobs();
+function table(source = data.jobs) {
+  let jobs = visibleJobs(source);
   if (page === 'finance') jobs = jobs.sort((a, b) => Number(a.paid) - Number(b.paid));
   return /* HTML */ `<section class="panel">
     <div class="panelhead">
@@ -564,14 +608,15 @@ function table() {
             <label class="field" style="margin:0"
               ><select id="client-filter" aria-label="Filtrar por cliente">
                 <option value="">Todos os clientes</option>
-                ${data.clients.map((c) => /* HTML */ `<option value="${esc(c.id)}" ${clientFilter === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                ${(page === 'jobs' ? thumbnailClients(source) : data.clients).map((c) => /* HTML */ `<option value="${esc(c.id)}" ${clientFilter === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select></label
-            ><label class="field" style="margin:0"
+            >${
+              page === 'jobs'
+                ? ''
+                : `<label class="field" style="margin:0"
               ><select id="month-filter" aria-label="Filtrar por mês de criação">
                 <option value="all">Todos os meses</option>
-                ${[
-                  ...new Set([today().slice(0, 7), ...data.jobs.map((j) => j.created.slice(0, 7))]),
-                ]
+                ${[...new Set([today().slice(0, 7), ...source.map((j) => j.created.slice(0, 7))])]
                   .sort()
                   .reverse()
                   .map(
@@ -582,7 +627,8 @@ function table() {
                   )
                   .join('')}
               </select></label
-            >
+            >`
+            }
           </div>`
         : ''
     }
@@ -602,66 +648,68 @@ function table() {
         </thead>
         <tbody>
           ${jobs
-            .map(
-              (j) =>
-                /* HTML */ `<tr>
-                  <td>
-                    <div class="workcell">
-                      <span
-                        class="thumb"
-                        style="background:linear-gradient(135deg,${client(j.clientId).color},#192c2c)"
-                        >${esc(initials(j.title))}</span
-                      >
-                      <div>
-                        <strong>${esc(j.title)}</strong><small>Criada em ${date(j.created)}</small>
+            .map((j) =>
+              j.readOnly
+                ? `<tr class="company-row"><td><strong>${esc(j.title)}</strong></td><td>${originMark(j.source)}${esc(j.company)} · ${esc(j.client)}</td><td>${j.deadline ? date(j.deadline) : 'Sem prazo'}</td><td>${money(j.value, j.currency)}</td><td>${esc(j.portalStatus)}</td><td>${j.paid ? 'Recebido' : j.paymentStatus === 'partial' ? 'Parcial' : 'A receber'}</td><td colspan="2">Somente leitura</td></tr>`
+                : /* HTML */ `<tr>
+                    <td>
+                      <div class="workcell">
+                        <span
+                          class="thumb"
+                          style="background:linear-gradient(135deg,${client(j.clientId).color},#192c2c)"
+                          >${esc(initials(j.title))}</span
+                        >
+                        <div>
+                          <strong>${esc(j.title)}</strong
+                          ><small>Criada em ${date(j.created)}</small>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td>
-                    <div class="clientcell">
-                      ${avatar(client(j.clientId))}${esc(client(j.clientId).name)}
-                    </div>
-                  </td>
-                  <td>${dueBadge(j)}</td>
-                  <td>
-                    <strong>${money(j.value, j.currency || 'USD')}</strong
-                    >${j.extras?.length ? `<small class="extra-table-note">${j.extras.length} adicionais</small>` : ''}
-                  </td>
-                  <td>${statusControl(j)}</td>
-                  <td>
-                    <button
-                      class="badge ${j.paid ? 'paid' : 'pending'}"
-                      data-paid="${esc(j.id)}"
-                      title="${j.paid ? 'Marcar como pendente' : 'Registrar recebimento hoje'}"
-                    >
-                      ${j.paid ? '✓ Recebido' : '◷ A receber'}
-                    </button>
-                  </td>
-                  <td>
-                    <div class="jobtools">
-                      ${renderTimers(j)}<button class="textbutton" data-assets="${esc(j.id)}">
-                        ↗ ${(j.files || []).length + (j.links || []).length} anexos
-                      </button>
-                    </div>
-                  </td>
-                  <td>
-                    <div class="rowactions">
+                    </td>
+                    <td>
+                      <div class="clientcell">
+                        ${avatar(client(j.clientId))}${esc(client(j.clientId).name)}
+                      </div>
+                    </td>
+                    <td>${dueBadge(j)}</td>
+                    <td>
+                      <strong>${money(j.value, j.currency || 'USD')}</strong
+                      >${j.extras?.length ? `<small class="extra-table-note">${j.extras.length} adicionais</small>` : ''}
+                    </td>
+                    <td>${statusControl(j)}</td>
+                    <td>
                       <button
-                        class="iconbtn"
-                        data-edit="${esc(j.id)}"
-                        aria-label="Editar ${esc(j.title)}"
+                        class="badge ${j.paid ? 'paid' : 'pending'}"
+                        data-paid="${esc(j.id)}"
+                        title="${j.paid ? 'Marcar como pendente' : 'Registrar recebimento hoje'}"
                       >
-                        ${icon('edit')}</button
-                      ><button
-                        class="iconbtn"
-                        data-delete="${esc(j.id)}"
-                        aria-label="Excluir ${esc(j.title)}"
-                      >
-                        ${icon('trash')}
+                        ${j.paid ? '✓ Recebido' : '◷ A receber'}
                       </button>
-                    </div>
-                  </td>
-                </tr>`,
+                    </td>
+                    <td>
+                      <div class="jobtools">
+                        ${renderTimers(j)}<button class="textbutton" data-assets="${esc(j.id)}">
+                          ↗ ${(j.files || []).length + (j.links || []).length} anexos
+                        </button>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="rowactions">
+                        <button
+                          class="iconbtn"
+                          data-edit="${esc(j.id)}"
+                          aria-label="Editar ${esc(j.title)}"
+                        >
+                          ${icon('edit')}</button
+                        ><button
+                          class="iconbtn"
+                          data-delete="${esc(j.id)}"
+                          aria-label="Excluir ${esc(j.title)}"
+                        >
+                          ${icon('trash')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>`,
             )
             .join('')}
         </tbody>
@@ -674,7 +722,15 @@ function table() {
     </div>
   </section>`;
 }
-function content() {
+function content(board) {
+  if (page === 'queue')
+    return (
+      heading(
+        'Fila de produção',
+        'Organize a sequência e compartilhe o andamento de cada thumbnail.',
+        false,
+      ) + '<section id="production-queue" aria-live="polite">Carregando fila…</section>'
+    );
   const combined = ['dashboard', 'deadlines'].includes(page) ? combinedJobs(data) : [];
   if (page === 'reports')
     return renderReports(combinedJobs(data), data.rate, integratedCompanies());
@@ -727,12 +783,12 @@ function content() {
   if (page === 'jobs')
     return (
       heading('Seu fluxo criativo', 'Do briefing à entrega, um passo de cada vez.') +
-      renderPaymentSummary(selectedJobs()) +
-      monthPicker(data.jobs, month) +
+      (clientFilter.startsWith('company:') ? '' : renderPaymentSummary(selectedJobs())) +
+      monthPicker(board, month, true) +
       viewSwitcher(jobView) +
       (jobView === 'board'
-        ? renderBoard(visibleJobs(), data.clients, { filter, query, clientFilter })
-        : table())
+        ? renderBoard(visibleJobs(board), thumbnailClients(board), { filter, query, clientFilter })
+        : table(board))
     );
   if (page === 'deadlines')
     return (
@@ -757,9 +813,19 @@ function content() {
       table()
     );
   }
+  const companies = page === 'clients' ? integratedCompanies() : [];
   if (page === 'clients')
     return /* HTML */ `${heading('Boas parcerias, grandes criações', 'Todos os seus clientes e trabalhos conectados.', 'client')}
       <div class="clientgrid">
+        ${companies
+          .map(
+            (c) => `<article class="panel clientcard">
+          ${originMark(c.id)}
+          <h2>${esc(c.name)}</h2><p>Empresa integrada · Somente leitura</p>
+          <div class="cardactions"><button class="secondary" data-client-jobs="company:${esc(c.id)}">Ver trabalhos</button></div>
+        </article>`,
+          )
+          .join('')}
         ${data.clients
           .map((c) => {
             const jobs = data.jobs.filter((j) => j.clientId === c.id),
@@ -801,7 +867,7 @@ function content() {
           })
           .join('')}
       </div>
-      ${!data.clients.length ? '<div class="panel empty"><strong>Vamos conhecer seus clientes?</strong>Cadastre o primeiro cliente para começar a organizar seus trabalhos.</div>' : ''}`;
+      ${!data.clients.length && !companies.length ? '<div class="panel empty"><strong>Vamos conhecer seus clientes?</strong>Cadastre o primeiro cliente para começar a organizar seus trabalhos.</div>' : ''}`;
   return (
     heading('Do seu jeito', 'Ajustes do workspace e segurança dos seus dados.', false) +
     appearanceSettings() +
@@ -888,7 +954,7 @@ function openForm(type, id) {
     return;
   }
   const item = (type === 'job' ? data.jobs : data.clients).find((x) => x.id === id);
-  const selectedClientId = item?.clientId || clientFilter || data.clients[0]?.id;
+  const selectedClientId = item?.clientId || client(clientFilter)?.id || data.clients[0]?.id;
   const initialPrice = clientPrice(client(selectedClientId), type === 'job' ? item : undefined);
   const modal = document.querySelector('#modal');
   modal.innerHTML = /* HTML */ `${modalHeader(
@@ -1316,6 +1382,7 @@ function syncBanner() {
 }
 // Sync notifications update only the banner, keeping search and open controls stable.
 function renderSyncStatus() {
+  noticePopup?.sync();
   const area = document.querySelector('#sync-status');
   if (!area) {
     render();
@@ -1397,7 +1464,9 @@ function activeTimer() {
     ? /* HTML */ `<section class="focus-banner">
         <div>
           <span class="eyebrow">EM FOCO AGORA</span><strong>${esc(job.title)}</strong
-          ><small>${esc(client(job.clientId).name)}</small>
+          ><small
+            >${originMark('own', client(job.clientId).name, client(job.clientId).color)}${esc(client(job.clientId).name)}</small
+          >
         </div>
         <span class="focus-clock" data-clock="${esc(job.id)}">${duration(elapsed(job))}</span
         ><button class="secondary" data-timer="${esc(job.id)}">Ⅱ Pausar</button>
@@ -1988,6 +2057,7 @@ function bind() {
       (b.onclick = () => {
         page = 'jobs';
         clientFilter = b.dataset.clientJobs;
+        if (clientFilter.startsWith('company:')) month = 'all';
         filter = 'all';
         query = '';
         render();
@@ -2209,6 +2279,17 @@ const notificationPages = {
 };
 if (notificationPages[window.location?.hash]) page = notificationPages[window.location.hash];
 // Application startup
+const popupHost = document.querySelector('#availability-popup');
+const noticePopup =
+  popupHost &&
+  createNoticePopup(
+    popupHost,
+    api,
+    toast,
+    () => locked(),
+    () => page === 'queue',
+    () => navigate('queue'),
+  );
 
 render();
 connect(
@@ -2259,7 +2340,7 @@ setInterval(() => {
   const current = today().slice(0, 7);
   if (current !== displayedMonth) {
     displayedMonth = current;
-    month = current;
+    if (month !== 'open') month = current;
     render();
   }
 }, 1000);
@@ -2274,6 +2355,7 @@ setInterval(() => {
     pollIntegrations();
 }, 60000);
 const canRefreshWorkspace = () =>
+  !document.querySelector('.q-sorting') &&
   !locked() &&
   document.visibilityState !== 'hidden' &&
   !document.querySelector('#modal')?.open &&

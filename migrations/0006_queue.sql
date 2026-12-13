@@ -1,0 +1,14 @@
+CREATE TABLE queue_settings (
+ id INTEGER PRIMARY KEY CHECK(id=1),
+ mode TEXT NOT NULL DEFAULT 'deadline',
+ alternate INTEGER NOT NULL DEFAULT 1,
+ minutes INTEGER NOT NULL DEFAULT 60,
+ positions TEXT NOT NULL DEFAULT '[]',
+ revision INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO queue_settings(id) VALUES(1);
+CREATE TABLE queue_links (
+ token TEXT PRIMARY KEY,
+ job TEXT UNIQUE NOT NULL,
+ expires INTEGER NOT NULL
+);

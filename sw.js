@@ -1,8 +1,9 @@
-const CACHE = 'thumbs-studio-v20';
+const CACHE = 'thumbs-studio-v23';
 const SHELL = [
   '/',
   '/index.html',
   '/src/app.js',
+  '/src/queue.js',
   '/src/reports.js',
   '/src/report-data.js',
   '/src/automation.js',
@@ -21,6 +22,8 @@ const SHELL = [
   '/src/style.css',
   '/manifest.webmanifest',
   '/icons/icon.svg',
+  '/icons/sharps.png',
+  '/icons/ohero.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
 ];

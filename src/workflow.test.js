@@ -60,6 +60,7 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     bindAutomation,
     ...pricing,
     combinedJobs,
+    integratedCompanies: () => [],
     companyStatus,
     jobsInPeriod,
     outsideFinance,
@@ -279,6 +280,43 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     q(`[data-paid="${job.id}"]`).click();
     assert.match(q('.payment-summary').textContent, /0 thumbs entregues/);
     assert.equal(document.querySelectorAll('.job-card').length, 0);
+    const imported = {
+      id: 'w:1',
+      title: 'Portal teste',
+      client: 'Canal',
+      created: '2023-01-01',
+      status: 'production',
+      value: 25,
+      currency: 'BRL',
+    };
+    context.combinedJobs = (data) =>
+      combinedJobs(data, [
+        {
+          id: 'workview',
+          name: 'Sharps',
+          jobs: [imported, { ...imported, id: 'w:2', kind: 'adjustment' }],
+        },
+      ]);
+    context.harness.navigate('jobs');
+    assert.equal(document.querySelectorAll('.company-card').length, 1);
+    assert.equal(
+      q(
+        '.company-card [data-edit],.company-card button,.company-card select,.company-card[draggable=true]',
+      ),
+      null,
+    );
+    assert.match(q('.company-card').textContent, /Somente leitura/);
+    assert.equal(q('.company-card .origin-mark').getAttribute('src'), '/icons/sharps.png');
+    q('#client-filter').value = 'company:workview';
+    q('#client-filter').dispatchEvent(new window.Event('change'));
+    assert.equal(document.querySelectorAll('.job-card').length, 1);
+    q('[data-view=list]').click();
+    assert.equal(document.querySelectorAll('.company-row').length, 1);
+    assert.equal(q('.company-row button,.company-row select'), null);
+    q('[data-month]').value = model.today().slice(0, 7);
+    q('[data-month]').dispatchEvent(new window.Event('change'));
+    assert.equal(q('.company-row'), null);
+    assert.equal(context.harness.getData().jobs.length, 2);
   } finally {
     window.close();
   }

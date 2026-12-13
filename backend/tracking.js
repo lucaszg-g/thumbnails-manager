@@ -1,0 +1,123 @@
+import { esc } from '../src/ui.js';
+
+const stages = {
+  briefing: ['Na fila', 'M4 6h16M4 12h16M4 18h16'],
+  production: ['Em produção', 'M4 20l4-1 13-13-4-4L4 15zM14 5l4 4'],
+  review: ['Em revisão', 'M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+  delivered: ['Entregue', 'M4 12l5 5L20 6'],
+};
+const icon = (path) =>
+  `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const format = (options) =>
+  new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...options }).format;
+const hour = format({ hour: '2-digit', minute: '2-digit' }),
+  day = format({ day: '2-digit', month: '2-digit' });
+const clock = format({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const stamp = (time, now) => `${day(time) === day(now) ? 'Hoje' : day(time)} às ${hour(time)}`;
+const pill = (status) =>
+  `<span class="pill ${status}">${icon(stages[status][1])}${stages[status][0]}</span>`;
+async function alias(token, key) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token + '|' + key));
+  return Array.from(new Uint8Array(digest, 0, 3), (v) => v.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+}
+function priorityGuide(settings) {
+  const manual = JSON.parse(settings.positions).length > 0;
+  const rules = {
+    deadline: 'O prazo mais próximo vem primeiro. Em caso de empate, vale a ordem de entrada.',
+    created:
+      'Quem entrou primeiro na fila tem preferência. Em caso de empate, vale o prazo mais próximo.',
+    priority:
+      'Thumbnails marcadas com prioridade alta vêm primeiro. Depois, valem o prazo mais próximo e a ordem de entrada.',
+  };
+  return `<aside class="guide">
+    <details id="priority-guide">
+      <summary>Leia-me · Como funciona a prioridade da fila?</summary>
+      <p><strong>Produção em andamento.</strong> Os trabalhos já iniciados vêm primeiro, com preferência para quem está com o cronômetro ativo.</p>
+      <p><strong>${manual ? 'Ordem manual' : 'Ordem automática'}.</strong> ${manual ? 'A sequência foi ajustada pelo estúdio. Novas thumbnails entram no fim da fila até a próxima reorganização.' : rules[settings.mode]}</p>
+      ${!manual && settings.alternate ? '<p><strong>Alternância.</strong> Cada cliente ou empresa recebe uma thumbnail por rodada. Por isso, um trabalho que entrou depois pode aparecer antes do seu.</p>' : ''}
+      <p><strong>Previsão.</strong> Contamos 1 hora por thumbnail e descontamos o tempo já trabalhado. Revisões e entregas concluídas não ocupam vagas na fila. Pausas ou mudanças de prioridade podem alterar os horários.</p>
+    </details>
+    <p><strong>Precisa de mais prioridade?</strong> É só me chamar pelo Discord e informar qual thumbnail você precisa adiantar e para quando.</p>
+  </aside>`;
+}
+export async function trackingPage(rows, mine, now, stale, link, settings) {
+  const changed = settings.changed_at;
+  const updated = changed ? 'Última atualização da fila' : 'Última consulta';
+  const when = changed || now;
+  const nonce = crypto.randomUUID();
+  const names = new Map(),
+    ids = new Map();
+  await Promise.all(
+    mine.map(async (r) => {
+      const id = await alias(link.token, r.key);
+      ids.set(r, id);
+      names.set(r, link.show_titles && r.title ? esc(r.title) : `Thumbnail #${id}`);
+    }),
+  );
+  const active = mine.filter((r) => r.eta);
+  const featured = active[0] || mine[0];
+  const position = (r) => `${rows.indexOf(r) + 1}ª posição`;
+  function info(r) {
+    if (r.eta) return `${position(r)}${r.started ? ' · Iniciada ' + stamp(r.started, now) : ''}`;
+    if (r.status === 'review') return 'Aguardando revisão';
+    return r.completed ? stamp(r.completed, now) : 'Trabalho concluído';
+  }
+  function timing(r) {
+    if (!r.eta) return '';
+    return `<div class="timing"><small>Previsão ${day(r.eta) === day(now) ? 'para hoje' : 'para ' + day(r.eta)}</small><strong>${hour(r.eta)}</strong><span data-eta="${r.eta}"></span></div>`;
+  }
+  function progress(r) {
+    const index = Object.keys(stages).indexOf(r.status);
+    return `<div class="progress" aria-hidden="true">${['Fila', 'Produção', 'Revisão', 'Entrega'].map((text, i) => `<span class="${i < index || index === 3 ? 'done' : i === index ? 'current' : ''}"><i></i>${text}</span>`).join('')}</div>`;
+  }
+  function card(r) {
+    return `<article id="item-${ids.get(r)}" data-status="${r.status}" class="work ${r.status} ${r === featured ? 'featured' : ''}">
+ <div class="overview"><div>${pill(r.status)}<h2>${names.get(r)}</h2><p>${info(r)}</p></div>${timing(r)}</div>
+ ${progress(r)}
+ ${r.eta ? `<details><summary>Como estimamos o horário</summary><p>A média é de 1 hora por thumbnail. A previsão inclui a fila à frente e desconta o tempo trabalhado. Pausas e revisões podem mudar o horário.</p></details>` : ''}</article>`;
+  }
+  const groups = new Map();
+  const queue = rows
+    .map((r, i) => {
+      if (!groups.has(r.owner)) groups.set(r.owner, groups.size + 1);
+      return `<li class="${names.has(r) ? 'mine' : ''}"><span class="rank">${r.eta ? i + 1 : '–'}</span>
+ <div>${names.has(r) ? `<a href="#item-${ids.get(r)}">Sua thumbnail · ${names.get(r)}</a>` : `Grupo ${groups.get(r.owner)}`}<small>${stages[r.status][0]}</small></div>
+ <b>${r.eta ? `${day(r.eta) === day(now) ? '' : day(r.eta) + ' · '}${hour(r.eta)}` : 'Em revisão'}</b></li>`;
+    })
+    .join('');
+  const filters = Object.entries(stages)
+    .map(([status, [name]]) => {
+      const count = mine.filter((r) => r.status === status).length;
+      return count
+        ? `<button data-filter="${status}" aria-pressed="false">${name} <b>${count}</b></button>`
+        : '';
+    })
+    .join('');
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#111321"><title>Suas thumbnails · Thumbs Studio</title>
+ <link rel="stylesheet" href="/src/tracking.css"><script defer nonce="${nonce}" src="/src/tracking.js"></script></head>
+ <body><header><div class="brand">thumbs<span>.</span><small>STUDIO</small></div>
+ <button id="refresh" aria-label="Atualizar acompanhamento">${icon('M20 10a8 8 0 1 0 0 5M20 4v6h-6')} Atualizar</button></header>
+ <div id="message" role="status"></div>
+ <main data-now="${now}" data-version="${link.version}"><div class="heading"><h1>${link.job ? 'Sua thumbnail' : 'Suas thumbnails'}</h1><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
+ ${link.notice ? `<aside class="availability" role="status">${icon('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2')}<div><small>Aviso do estúdio · ${stamp(link.notice_at, now)}${link.notice_until ? ' · Até ' + hour(link.notice_until) + ' (Brasília)' : ''}</small><strong>${esc(link.notice)}</strong></div></aside>` : ''}
+ ${stale ? '<p class="warning">Uma das empresas está com dados desatualizados. Os horários podem mudar.</p>' : ''}
+ ${mine.length > 1 ? `<nav aria-label="Filtrar trabalhos"><button data-filter="all" aria-pressed="true">Todas <b>${mine.length}</b></button>${filters}</nav>` : ''}
+ <section class="cards">${mine.map(card).join('') || '<p>Nenhuma thumbnail disponível.</p>'}</section>
+ ${priorityGuide(settings)}
+ <section class="studio"><h2>Fila do estúdio <span>${rows.length}</span></h2>
+ <p>Seus trabalhos estão destacados. Cada grupo representa outro cliente ou empresa.</p>
+ ${rows.length ? `<ol>${queue}</ol>` : '<p>A fila está vazia.</p>'}</section>
+ <footer>Horário de Brasília · Verificação automática a cada 10 segundos</footer></main></body></html>`;
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Content-Security-Policy': `default-src 'none'; style-src 'self'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+    },
+  });
+}
