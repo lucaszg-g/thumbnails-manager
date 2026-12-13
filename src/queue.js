@@ -68,8 +68,9 @@ function renderLinks(links, mark) {
      .map(
        (
          l,
-       ) => `<article class="q-link"><div class="q-name"><small>${mark(l.owner, l.name)}${esc(ownerName(l.owner, l.name))}</small><h3>${esc(l.title)}</h3>
+       ) => `<article class="q-link"><div class="q-name"><small>${mark(l.owner, l.name)}${esc(ownerName(l.owner, l.name))}${l.client ? ' · ' + esc(l.client) : ''}</small><h3>${esc(l.title)}</h3>
  <small>${l.until_job ? 'Até entregar · ' + esc(l.untilTitle || 'Indisponível') : l.expires ? 'Expira em ' + date(l.expires) + ' · Brasília' : 'Sem vencimento'} · ${l.show_titles ? 'Títulos visíveis' : 'Títulos ocultos'}${l.show_others ? ' · Outros clientes e títulos visíveis' : ''}</small>
+ <label class="q-check"><input type="checkbox" data-client-link="${l.token}" ${l.show_client ? 'checked' : ''}> Mostrar nome do cliente e da empresa${l.show_titles && !l.owner?.startsWith('own:') ? ' e links de imagens públicas' : ''}</label>
  <label class="q-check"><input type="checkbox" data-notice-link="${l.token}" ${l.show_notice ? 'checked' : ''}> Mostrar avisos de disponibilidade</label></div>
  <span class="q-status ${l.available && !l.disabled ? 'production' : ''}">${!l.available ? 'Indisponível' : l.disabled ? 'Desativado' : 'Ativo'}</span>
  <div class="q-actions">${!l.disabled && l.available ? `<a href="/api/acompanhar/${l.token}" target="_blank" rel="noopener noreferrer">Abrir</a><button class="secondary" data-copy="${l.token}">Copiar link</button>` : ''}
@@ -89,7 +90,8 @@ function shareDialog(rows, row, load, mark) {
  <label class="field">Validade<select name="validity"><option value="time">Por um período</option><option value="done">Até a entrega de uma thumbnail</option><option value="manual">Até eu desativar</option></select></label>
  <div class="q-duration"><label class="field">Duração<input type="number" min="1" value="7" required name="amount"></label><label class="field">Unidade<select name="unit"><option value="1440">Dias</option><option value="60">Horas</option><option value="1">Minutos</option></select></label></div>
  <label class="field" hidden>Encerrar quando entregar<select name="until"></select></label>
- <label class="q-check"><input type="checkbox" name="showTitles"> Mostrar os títulos das thumbnails em destaque</label>
+ <label class="q-check"><input type="checkbox" name="showClient" checked> Mostrar nome do cliente e da empresa</label>
+ <label class="q-check"><input type="checkbox" name="showTitles"> Mostrar títulos e links de imagens públicas das thumbnails em destaque</label>
  <label class="q-check"><input type="checkbox" name="showOthers"> Mostrar os nomes dos outros clientes e empresas e os títulos dos demais trabalhos na fila</label>
  <label class="q-check"><input type="checkbox" name="showNotice"> Mostrar avisos de disponibilidade neste link</label>
  <p>Quem tiver o link poderá acompanhar os trabalhos selecionados. Para o grupo inteiro, isso inclui novas thumbnails e as cinco últimas entregas. A opção de mostrar os demais trabalhos vale para a fila atual e futura e para qualquer pessoa com o link.</p>
@@ -131,6 +133,7 @@ function shareDialog(rows, row, load, mark) {
       type: 'share',
       owner: owner.value,
       key: job.value || null,
+      showClient: form.elements.showClient.checked,
       showTitles: form.elements.showTitles.checked,
       showOthers: form.elements.showOthers.checked,
       showNotice: form.elements.showNotice.checked,
@@ -538,7 +541,14 @@ export function bindQueue(api, toast, clients = [], receiveNotice) {
   }
   root.onchange = async (event) => {
     const input = event.target;
-    if (input.dataset.noticeLink) {
+    if (input.dataset.clientLink) {
+      const saved = await load({
+        type: 'clientVisibility',
+        token: input.dataset.clientLink,
+        showClient: input.checked,
+      });
+      if (!saved) input.checked = !input.checked;
+    } else if (input.dataset.noticeLink) {
       const saved = await load({
         type: 'visibility',
         token: input.dataset.noticeLink,

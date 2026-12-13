@@ -14,9 +14,9 @@ function countdown() {
   }
 }
 document.addEventListener('click', (e) => {
-  const link = e.target.closest('.mine a');
-  const section = link && document.getElementById(link.hash.slice(1))?.closest('details');
-  if (section) section.open = true;
+  const opener = e.target.closest('[data-open]');
+  if (opener) document.getElementById(opener.dataset.open)?.showModal();
+  if (e.target.matches('dialog .close')) e.target.closest('dialog').close();
 });
 let updating = false;
 async function update(checkOnly = false) {
@@ -37,15 +37,15 @@ async function update(checkOnly = false) {
     }
     if (response.status === 404) {
       main.replaceChildren();
+      document.title = 'Link indisponível';
       message.textContent = 'Este link expirou ou foi desativado.';
       refresh.hidden = true;
       clearInterval(timer);
       return;
     }
     if (!response.ok) throw Error();
-    const next = new DOMParser()
-      .parseFromString(await response.text(), 'text/html')
-      .querySelector('main[data-now]');
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const next = page.querySelector('main[data-now]');
     if (!next) throw Error();
     const focused = document.activeElement;
     const focusId = focused.matches('summary') && focused.closest('details[id], article')?.id;
@@ -55,7 +55,13 @@ async function update(checkOnly = false) {
         : next.querySelector('#' + details.closest('article').id + ' details');
       if (dest) dest.open = true;
     }
+    const dialogId = main.querySelector('dialog[open]')?.id;
+    document.title = page.title;
     main.replaceWith(next);
+    if (dialogId) {
+      next.querySelector('[data-open="' + dialogId + '"]')?.focus({ preventScroll: true });
+      document.getElementById(dialogId)?.showModal();
+    }
     main = next;
     synced = performance.now();
     countdown();

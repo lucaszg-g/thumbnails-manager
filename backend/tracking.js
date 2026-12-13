@@ -14,8 +14,8 @@ const hour = format({ hour: '2-digit', minute: '2-digit' }),
   day = format({ day: '2-digit', month: '2-digit' });
 const clock = format({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const stamp = (time, now) => `${day(time) === day(now) ? 'Hoje' : day(time)} às ${hour(time)}`;
-const pill = (status) =>
-  `<span class="pill ${status}">${icon(stages[status][1])}${stages[status][0]}</span>`;
+const pill = (status, approved = false) =>
+  `<span class="pill ${status}">${icon(stages[status][1])}${approved ? 'Aprovada' : stages[status][0]}</span>`;
 async function alias(token, key) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token + '|' + key));
   return Array.from(new Uint8Array(digest, 0, 3), (v) => v.toString(16).padStart(2, '0'))
@@ -57,7 +57,8 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
     }),
   );
   const active = mine.filter((r) => r.eta);
-  const featured = active.find((r) => r.status === 'production') || (link.job && !active.length && mine[0]);
+  const featured =
+    active.find((r) => r.status === 'production') || (link.job && !active.length && mine[0]);
   const current = !featured && active.length && rows.find((r) => r.status === 'production');
   const waiting = active.filter((r) => r !== featured);
   const reviews = mine.filter((r) => r.status === 'review' && r !== featured);
@@ -76,44 +77,67 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
     const index = Object.keys(stages).indexOf(r.status);
     return `<div class="progress" aria-hidden="true">${['Fila', 'Produção', 'Revisão', 'Entrega'].map((text, i) => `<span class="${i < index || index === 3 ? 'done' : i === index ? 'current' : ''}"><i></i>${text}</span>`).join('')}</div>`;
   }
+  const client = (r) => (r.client ? `<small class="client">${esc(r.client)}</small>` : '');
+  const trigger = (r, prefix = '') =>
+    `<button class="inspect" data-open="detail-${ids.get(r)}" aria-haspopup="dialog">${prefix}${names.get(r)} <span aria-hidden="true">↗</span></button>`;
+  const dialogs = mine
+    .map(
+      (r) => `<dialog id="detail-${ids.get(r)}" aria-labelledby="name-${ids.get(r)}">
+    <button class="close" aria-label="Fechar detalhes">×</button>
+    ${pill(r.status, r.approved)}
+    <h2 id="name-${ids.get(r)}">${names.get(r)}</h2>
+    ${[link.name, r.client].filter(Boolean).map(esc).join(' · ')}
+    <p>${info(r)}</p>${timing(r)}
+    ${r.image ? `<a href="${esc(r.image)}" target="_blank" rel="noopener noreferrer">Abrir imagem original ↗</a>` : ''}
+  </dialog>`,
+    )
+    .join('');
   function card(r) {
     return `<article id="item-${ids.get(r)}" data-status="${r.status}" class="work ${r.status} featured">
- <div class="overview"><div>${pill(r.status)}<h2>${names.get(r)}</h2><p>${info(r)}</p></div>${timing(r)}</div>
+ <div class="overview"><div>${pill(r.status, r.approved)}${client(r)}<h2>${trigger(r)}</h2><p>${info(r)}</p></div>${timing(r)}</div>
  ${progress(r)}
  ${r.eta ? `<details><summary>Como estimamos o horário</summary><p>A média é de 1 hora por thumbnail. A previsão inclui a fila à frente e desconta o tempo trabalhado. Pausas e revisões podem mudar o horário.</p></details>` : ''}</article>`;
   }
   const groups = new Map();
-  const other = (r) => link.show_others === 1
-    ? `${esc(r.group || 'Avulso')} · ${esc(r.title || 'Sem título')}`
-    : `Grupo ${groups.get(r.owner)}`;
+  const other = (r) =>
+    link.show_others === 1
+      ? `${esc(r.group || 'Avulso')} · ${esc(r.title || 'Sem título')}`
+      : `Grupo ${groups.get(r.owner)}`;
   const queue = rows
     .map((r, i) => {
       if (!groups.has(r.owner)) groups.set(r.owner, groups.size + 1);
       return `<li class="${names.has(r) ? 'mine' : ''}"><span class="rank">${r.eta ? i + 1 : '–'}</span>
- <div>${names.has(r) ? `<a href="#item-${ids.get(r)}">Sua thumbnail · ${names.get(r)}</a>` : other(r)}<small>${stages[r.status][0]}</small></div>
- <b>${r.eta ? `${day(r.eta) === day(now) ? '' : day(r.eta) + ' · '}${hour(r.eta)}` : 'Em revisão'}</b></li>`;
+ <div>${names.has(r) ? trigger(r, 'Sua thumbnail · ') : other(r)}${client(r)}${pill(r.status)}</div>
+ <b>${r.eta ? `${day(r.eta) === day(now) ? '' : day(r.eta) + ' · '}${hour(r.eta)}` : ''}</b></li>`;
     })
     .join('');
   function section(id, label, items, preview = '') {
     if (!items.length) return '';
-    const list = items.map((r) => `<li id="item-${ids.get(r)}" data-status="${r.status}">
+    const list = items
+      .map(
+        (r) => `<li id="item-${ids.get(r)}" data-status="${r.status}">
       <span class="rank">${r.eta ? rows.indexOf(r) + 1 : icon(stages[r.status][1])}</span>
-      <div>${names.get(r)}${r.eta ? '<small>' + stages[r.status][0] + '</small>' : ''}</div>
-      <b>${r.eta ? stamp(r.eta, now) : r.status === 'delivered' ? info(r) : ''}</b></li>`).join('');
+      <div>${trigger(r)}${client(r)}${pill(r.status, r.approved)}</div>
+      <b>${r.eta ? stamp(r.eta, now) : r.status === 'delivered' ? info(r) : ''}</b></li>`,
+      )
+      .join('');
     return `<details class="fold" id="${id}"><summary>${preview}<span class="label">${label} <b>${items.length}</b></span></summary><ol>${list}</ol></details>`;
   }
   const next = waiting.find((r) => r.status === 'briefing');
-  const preview = `<span class="upcoming"><span><small>Próxima na fila${next ? ' · ' + position(next) : ''}</small><strong>${next ? names.get(next) : 'Não há próxima thumbnail'}</strong></span>${next ? '<span><small>Previsão</small>' + stamp(next.eta, now) + '</span>' : ''}</span>`;
+  const preview = `<span class="upcoming"><span><small>Próxima na fila${next ? ' · ' + position(next) : ''}</small>${next ? pill(next.status) : ''}<strong>${next ? names.get(next) : 'Não há próxima thumbnail'}</strong></span>${next ? '<span><small>Previsão</small>' + stamp(next.eta, now) + '</span>' : ''}</span>`;
   const last = delivered[0];
-  const recent = last ? `<span class="upcoming"><span><small>Última entrega</small><strong>${names.get(last)}</strong></span><span>${info(last)}</span></span>` : '';
+  const recent = last
+    ? `<span class="upcoming"><span>${pill(last.status, last.approved)}<strong>${names.get(last)}</strong></span><span>${info(last)}</span></span>`
+    : '';
   const empty = (text) => `<div class="fold empty">${text}</div>`;
+  const identity = [link.name, link.job && mine[0]?.client].filter(Boolean).join(' · ');
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="theme-color" content="#111321"><title>Suas thumbnails · Thumbs Studio</title>
+ <meta name="theme-color" content="#111321"><title>${identity ? esc(identity) + ' · ' : ''}Suas thumbnails · Thumbs Studio</title>
  <link rel="stylesheet" href="/src/tracking.css"><script defer nonce="${nonce}" src="/src/tracking.js"></script></head>
  <body><header><div class="brand">thumbs<span>.</span><small>STUDIO</small></div>
  <button id="refresh" aria-label="Atualizar acompanhamento">${icon('M20 10a8 8 0 1 0 0 5M20 4v6h-6')} Atualizar</button></header>
  <div id="message" role="status"></div>
- <main data-now="${now}" data-version="${link.version}"><div class="heading"><h1>${link.job ? 'Sua thumbnail' : 'Suas thumbnails'}</h1><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
+ <main data-now="${now}" data-version="${link.version}"><div class="heading"><div>${link.name ? `<small class="eyebrow">Acompanhamento de</small><h1>${esc(identity)}</h1>` : `<h1>${link.job ? 'Sua thumbnail' : 'Suas thumbnails'}</h1>`}</div><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
  ${link.notice ? `<aside class="availability" role="status">${icon('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2')}<div><small>Aviso do estúdio · ${stamp(link.notice_at, now)}${link.notice_until ? ' · Até ' + hour(link.notice_until) + ' (Brasília)' : ''}</small><strong>${esc(link.notice)}</strong></div></aside>` : ''}
  ${stale ? '<p class="warning">Uma das empresas está com dados desatualizados. Os horários podem mudar.</p>' : ''}
  ${featured ? card(featured) : current ? `<article class="work featured production"><div class="overview"><div>${pill(current.status)}<h2>${other(current)}</h2><p>Agora no estúdio</p></div>${timing(current)}</div>${progress(current)}</article>` : '<article class="work featured"><h2>Nenhuma thumbnail em produção</h2></article>'}
@@ -121,11 +145,11 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
  ${section('pending', 'Ver fila completa', waiting, preview) || empty(preview)}
  ${section('deliveries', 'Últimas entregas', delivered, recent) || empty(featured?.status === 'delivered' ? '<small>Entregas</small><strong>1 thumbnail entregue</strong>' : '<small>Entregas</small><strong>Nenhuma entrega ainda</strong>')}
  </div>
- ${section('reviews', 'Em revisão', reviews)}
+ ${section('reviews', pill('review'), reviews)}
  <section class="studio" id="studio"><h2>Fila do estúdio <span>${rows.length}</span></h2>
  ${rows.length ? `<p>Seus trabalhos estão destacados.${link.show_others ? '' : ' Cada grupo representa outro cliente ou empresa.'}</p><ol>${queue}</ol>` : '<p>A fila está vazia.</p>'}</section>
  ${priorityGuide(settings)}
- <footer>Horário de Brasília · Verificação automática a cada 10 segundos</footer></main></body></html>`;
+ <footer>Horário de Brasília · Verificação automática a cada 10 segundos</footer>${dialogs}</main></body></html>`;
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

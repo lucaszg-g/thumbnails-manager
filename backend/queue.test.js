@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plan } from './queue-plan.js';
@@ -83,7 +85,13 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
       'Sharps',
       'credentials',
       JSON.stringify([
-        { id: 'w', title: 'Outro segredo', status: 'production' },
+        {
+          id: 'w',
+          title: 'Outro segredo',
+          status: 'production',
+          client: 'Charles <Viro>',
+          thumbnail: 'https://example.org/storage/v1/object/public/thumbs/card.png',
+        },
         { id: 'cash', kind: 'adjustment', status: 'briefing' },
       ]),
     )
@@ -122,6 +130,46 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
   assert.equal((await request(timedPath)).status, 404);
   await admin({ type: 'toggle', token: timed.token, disabled: false });
   assert.equal((await request(timedPath)).status, 200);
+  const named = await admin({
+    type: 'share',
+    owner: 'workview',
+    key: 'workview:w',
+    showClient: true,
+    showTitles: true,
+  });
+  assert.equal(named.links[0].client, 'Charles <Viro>');
+  const namedToken = named.links[0].token;
+  const namedPath = 'acompanhar/' + namedToken;
+  const detail = await (await request(namedPath)).text();
+  assert.match(detail, /<title>Sharps · Charles &lt;Viro&gt;/);
+  assert.match(detail, /<dialog id="detail-/);
+  assert.match(detail, /Abrir imagem original/);
+  const { window } = new JSDOM(detail, { runScripts: 'outside-only' });
+  try {
+    const doc = window.document;
+    // jsdom exposes dialog.open but does not implement the native methods.
+    window.HTMLDialogElement.prototype.showModal ??= function () {
+      this.open = true;
+    };
+    window.HTMLDialogElement.prototype.close ??= function () {
+      this.open = false;
+    };
+    window.fetch = async () => new Response(detail.replace('Charles', 'Viro'));
+    window.eval(readFileSync(new URL('../src/tracking.js', import.meta.url), 'utf8'));
+    doc.querySelector('.mine .inspect').click();
+    assert.ok(doc.querySelector('dialog[open]'));
+    await doc.querySelector('#refresh').onclick();
+    assert.match(doc.title, /Sharps · Viro/);
+    assert.ok(doc.querySelector('dialog[open]'));
+    doc.querySelector('dialog .close').click();
+    assert.equal(doc.querySelector('dialog[open]'), null);
+  } finally {
+    window.close();
+  }
+
+  assert.doesNotMatch(detail, /Cliente privado|credentials/);
+  await admin({ type: 'clientVisibility', token: namedToken, showClient: false });
+  assert.doesNotMatch(await (await request(namedPath)).text(), /Charles|Sharps|card.png/);
   const group = await admin({
     type: 'share',
     key: null,
@@ -196,7 +244,9 @@ test('acompanhamento limita os títulos ao escopo autorizado e preserva as entre
       approvedAt: `2026-12-0${i + 1}T12:00:00Z`,
     })),
   ];
-  await DB.prepare('UPDATE workspace SET data=? WHERE id=1').bind(JSON.stringify({ jobs, clients: [{ id: 'b', name: 'Empresa & B' }] })).run();
+  await DB.prepare('UPDATE workspace SET data=? WHERE id=1')
+    .bind(JSON.stringify({ jobs, clients: [{ id: 'b', name: 'Empresa & B' }] }))
+    .run();
   const request = (path, body) =>
     handleAPI(
       new Request(
