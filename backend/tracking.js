@@ -154,15 +154,15 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
     ? `<span class="upcoming"><span>${pill(last.status, last.approved)}<strong>${names.get(last)}</strong></span><span>${info(last)}</span></span>`
     : '';
   const empty = (text) => `<div class="fold empty">${text}</div>`;
-  const identity = [link.name, link.job && mine[0]?.client].filter(Boolean).join(' · ');
+  const identity = [link.ownerName, link.job && mine[0]?.client].filter(Boolean).join(' · ');
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="theme-color" content="#111321"><title>${identity ? esc(identity) + ' · ' : ''}Suas thumbnails · Thumbs Studio</title>
+ <meta name="theme-color" content="#111321"><title>${esc(identity)} · Thumbs Studio</title>
  <link rel="stylesheet" href="/src/tracking.css"><script defer nonce="${nonce}" src="/src/tracking.js"></script></head>
  <body><header><div class="brand">thumbs<span>.</span><small>STUDIO</small></div>
  <button id="settings" aria-label="Configurar aparência" title="Aparência" aria-haspopup="dialog">${icon('M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10M9 4h4v4H9zM14 10h4v4h-4zM6 16h4v4H6z')}</button>
  <button id="refresh" aria-label="Atualizar acompanhamento">${icon('M20 10a8 8 0 1 0 0 5M20 4v6h-6')} Atualizar</button></header>
  <div id="message" role="status"></div>
- <main data-now="${now}" data-version="${link.version}"><div class="heading"><div>${link.name ? `<small class="eyebrow">Acompanhamento de</small><h1>${esc(identity)}</h1>` : `<h1>${link.job ? 'Sua thumbnail' : 'Suas thumbnails'}</h1>`}</div><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
+ <main data-now="${now}" data-version="${link.version}"><div class="heading"><div><small class="eyebrow">Acompanhamento de</small><h1>${esc(link.ownerName)}</h1></div><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
  ${link.notice ? `<aside class="availability" role="status">${icon('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2')}<div><small>Aviso do estúdio · ${stamp(link.notice_at, now)}${link.notice_until ? ' · Até ' + hour(link.notice_until) + ' (Brasília)' : ''}</small><strong>${esc(link.notice)}</strong></div></aside>` : ''}
  ${stale ? '<p class="warning">Uma das empresas está com dados desatualizados. Os horários podem mudar.</p>' : ''}
  ${featured ? card(featured) : current ? `<article class="work featured production"><div class="overview"><div>${pill(current.status)}<h2>${other(current)}</h2><p>Agora no estúdio</p></div>${timing(current)}</div>${progress(current)}</article>` : '<article class="work featured"><h2>Nenhuma thumbnail em produção</h2></article>'}

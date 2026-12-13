@@ -133,7 +133,7 @@ export async function queueAPI(env, action, token, version, ctx) {
       items,
       now,
       stale,
-      { ...link, name: link.show_client ? name : '' },
+      { ...link, name: link.show_client ? name : '', ownerName: name },
       settings,
     );
   }

@@ -191,10 +191,7 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
 
   assert.doesNotMatch(detail, /Cliente privado|credentials/);
   await admin({ type: 'clientVisibility', token: namedToken, showClient: false });
-  assert.doesNotMatch(
-    await (await request(namedPath)).text(),
-    /Charles|Sharps|card.png|lovable.app/,
-  );
+  assert.doesNotMatch(await (await request(namedPath)).text(), /Charles|card.png|lovable.app/);
   const group = await admin({
     type: 'share',
     key: null,
@@ -203,7 +200,12 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
     until: key,
   });
   const groupPath = 'acompanhar/' + group.links[0].token;
-  assert.equal((await request(groupPath)).status, 200);
+  const groupHTML = await (await request(groupPath)).text();
+  assert.ok(groupHTML.includes('Acompanhamento de</small><h1>Cliente privado</h1>'));
+  assert.ok(groupHTML.includes('<title>Cliente privado · Thumbs Studio</title>'));
+  const companyHTML = await (await request(timedPath)).text();
+  assert.ok(companyHTML.includes('Acompanhamento de</small><h1>Sharps</h1>'));
+  assert.doesNotMatch(companyHTML, /Suas thumbnails|Charles|card.png/);
   const shared = await admin({ type: 'share', key, owner: 'own:c' });
   assert.equal(shared.rows.length, 2);
   const token = shared.links[0].token;
@@ -220,7 +222,7 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
   assert.match(html, /Em produção/);
   assert.doesNotMatch(
     html,
-    /private-id|secreto|987654|Cliente privado|Nota secreta|Outro segredo|Sharps|credentials|private-secret/,
+    /private-id|secreto|987654|Nota secreta|Outro segredo|Sharps|credentials|private-secret/,
   );
   for (const route of ['queue', 'state', 'integrations', 'storage', 'files'])
     assert.equal((await request(route)).status, 401);
