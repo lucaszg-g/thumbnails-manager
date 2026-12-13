@@ -2347,13 +2347,14 @@ setInterval(() => {
 setInterval(() => refreshRate(), 5 * 60 * 1000);
 setInterval(() => {
   if (
+    !document.querySelector('.q-sorting') &&
     !locked() &&
     document.visibilityState !== 'hidden' &&
     !document.querySelector('#modal')?.open &&
     !document.activeElement?.closest('input, textarea, select')
   )
     pollIntegrations();
-}, 60000);
+}, 15000);
 const canRefreshWorkspace = () =>
   !document.querySelector('.q-sorting') &&
   !locked() &&

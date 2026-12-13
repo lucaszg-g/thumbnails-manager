@@ -196,16 +196,8 @@ test('períodos financeiros consideram São Paulo na virada do mês', () => {
   assert.equal(financialMonth('2026-11-01T01:00:00Z'), '2026-10');
   assert.equal(financialMonth('2026-11-01'), '2026-11');
 });
-test('Work View pagina mais de mil tarefas sem truncar o histórico', async () => {
-  const tasks = Array.from({ length: 1002 }, (_, i) => ({
-    id: String(i),
-    title: 'Thumb',
-    client_id: 'c',
-    status: 'pending',
-    created_at: '2026-11-01',
-  }));
-  let pages = 0;
-  const fetcher = async (url, options) => {
+function portalMock(tasks, onPage) {
+  return async (url, options) => {
     assert.equal(options.redirect, 'manual');
     if (url === 'https://work-view-thumbnails.lovable.app')
       return new Response('<script src="/assets/index-test.js"></script>');
@@ -221,7 +213,7 @@ test('Work View pagina mais de mil tarefas sem truncar o histórico', async () =
             ? [{ id: 'c', name: 'Cliente', value: 50 }]
             : [];
     const offset = Number(options.headers.Range.split('-')[0]);
-    if (name === 'get_team_tasks_by_portal_token') pages++;
+    if (name === 'get_team_tasks_by_portal_token') onPage();
     const page = data.slice(offset, offset + 1000);
     return Response.json(page, {
       headers: {
@@ -231,6 +223,67 @@ test('Work View pagina mais de mil tarefas sem truncar o histórico', async () =
       },
     });
   };
+}
+test('link público sincroniza a empresa mesmo com versão igual e compartilha a consulta', async (t) => {
+  const DB = openDatabase(':memory:');
+  t.after(() => DB.close());
+  const env = { DB, CALENDAR_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64url') };
+  const token = crypto.randomUUID();
+  const credentials = await seal({ token: 'private-portal-token' }, env);
+  await DB.prepare(
+    'INSERT INTO integrations(id,name,credentials,snapshot,last_attempt) VALUES(?,?,?,?,?)',
+  )
+    .bind(
+      'workview',
+      'Sharps',
+      credentials,
+      JSON.stringify([{ id: 'a', status: 'briefing', title: 'Antiga' }]),
+      Date.now() - 30000,
+    )
+    .run();
+  await DB.prepare('INSERT INTO queue_links(token,owner,show_titles) VALUES(?,?,1)')
+    .bind(token, 'workview')
+    .run();
+  let pages = 0;
+  t.mock.method(
+    globalThis,
+    'fetch',
+    portalMock(
+      [{ ...fixtures().tasks[0], title: 'Nova versão', status: 'pending' }],
+      () => pages++,
+    ),
+  );
+  const pending = [];
+  const { changed_at } = await DB.prepare('SELECT changed_at FROM queue_settings').first();
+  const visit = (id) =>
+    handleAPI(
+      new Request('https://app.test/api/acompanhar/' + id, {
+        headers: { 'X-Queue-Version': String(changed_at) },
+      }),
+      env,
+      { waitUntil: (task) => pending.push(task) },
+    );
+  assert.equal((await visit(crypto.randomUUID())).status, 404);
+  assert.equal(pending.length, 0);
+  const responses = await Promise.all([visit(token), visit(token)]);
+  assert.equal(responses[0].status, 204);
+  await Promise.all(pending);
+  const updated = await visit(token);
+  await Promise.all(pending);
+  assert.equal(pages, 1);
+  assert.equal(updated.status, 200);
+  assert.match(await updated.text(), /Nova versão/);
+});
+test('Work View pagina mais de mil tarefas sem truncar o histórico', async () => {
+  const tasks = Array.from({ length: 1002 }, (_, i) => ({
+    id: String(i),
+    title: 'Thumb',
+    client_id: 'c',
+    status: 'pending',
+    created_at: '2026-11-01',
+  }));
+  let pages = 0;
+  const fetcher = portalMock(tasks, () => pages++);
   const result = await readProvider('workview', 'abcd1234', fetcher);
   assert.equal(result.length, 1002);
   assert.equal(pages, 2);
@@ -345,10 +398,7 @@ test('filtros da interface separam empresas e trabalhos próprios com valores co
     statusSelect.value = 'production';
     statusSelect.onchange();
     assert.equal(document.querySelectorAll('.integration-job').length, 1);
-    assert.equal(
-      document.querySelector('.integration-payment').textContent.trim(),
-      'Trabalhando',
-    );
+    assert.equal(document.querySelector('.integration-payment').textContent.trim(), 'Trabalhando');
     assert.equal(document.querySelector('.statvalue').textContent, 'R$ 0,00');
     const from = document.querySelector('#companies-from');
     from.value = currentMonth + '-02';

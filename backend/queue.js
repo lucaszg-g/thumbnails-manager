@@ -1,10 +1,10 @@
 import { plan } from './queue-plan.js';
 import { trackingPage } from './tracking.js';
-import { integrationState } from './integrations.js';
+import { integrationState, syncIntegrations } from './integrations.js';
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function queueAPI(env, action, token, version) {
+export async function queueAPI(env, action, token, version, ctx) {
   const db = env.DB,
     now = Date.now();
   const missing = () =>
@@ -22,6 +22,13 @@ export async function queueAPI(env, action, token, version) {
     : null;
   if (token && !link) return missing();
   if (link) {
+    // Even an unchanged version needs to check for new portal data.
+    if (env.CALENDAR_ENCRYPTION_KEY && (ctx || env.LOCAL)) {
+      const task = syncIntegrations(env, { active: true }).catch(() =>
+        console.error('Falha ao atualizar empresas da fila.'),
+      );
+      ctx?.waitUntil(task);
+    }
     const visible =
       link.show_notice && link.notice && (!link.notice_until || link.notice_until > now);
     if (!visible) link.notice = '';

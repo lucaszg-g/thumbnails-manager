@@ -32,52 +32,61 @@ function withPortalHistory(jobs, previous, now) {
     return { ...job, activityHistory };
   });
 }
-export async function syncIntegrations(env, { force = false, fetcher = fetch } = {}) {
-  const { results } = await env.DB.prepare('SELECT * FROM integrations').all();
-  for (const row of results) {
-    const now = Date.now();
-    const refreshInterval = force || row.error ? minute : 5 * minute;
-    if (now - row.last_attempt < refreshInterval) continue;
-    // A database lease prevents concurrent cron/manual refreshes from racing.
-    const claim = await env.DB.prepare(
-      'UPDATE integrations SET last_attempt=? WHERE id=? AND version=? AND last_attempt=?',
-    )
-      .bind(now, row.id, row.version, row.last_attempt)
-      .run();
-    if (!claim.meta.changes) continue;
-    try {
-      const { token } = await unseal(row.credentials, env);
-      const jobs = await readProvider(row.id, token, fetcher);
-      if (
-        new Set(jobs.map((j) => j.id)).size !== jobs.length ||
-        jobs.some((j) => !j.created || !Number.isFinite(Date.parse(j.created)))
+export async function syncIntegrations(
+  env,
+  { force = false, active = false, fetcher = fetch } = {},
+) {
+  const since = Date.now();
+  const interval = force ? 15_000 : active ? 25_000 : 5 * minute;
+  const { results } = await env.DB.prepare(
+    'SELECT * FROM integrations WHERE last_attempt <= CASE WHEN error IS NULL THEN ? ELSE ? END',
+  )
+    .bind(since - interval, since - minute)
+    .all();
+  await Promise.all(
+    results.map(async (row) => {
+      const now = Date.now();
+      // A database lease prevents concurrent cron/manual refreshes from racing.
+      const claim = await env.DB.prepare(
+        'UPDATE integrations SET last_attempt=? WHERE id=? AND version=? AND last_attempt=?',
       )
-        throw Error('Dados incompletos recebidos do portal.');
-      await env.DB.prepare(
-        'UPDATE integrations SET snapshot=?,last_sync=?,error=NULL WHERE id=? AND version=? AND last_attempt=?',
-      )
-        .bind(
-          JSON.stringify(withPortalHistory(jobs, JSON.parse(row.snapshot), now)),
-          new Date().toISOString(),
-          row.id,
-          row.version,
-          now,
-        )
+        .bind(now, row.id, row.version, row.last_attempt)
         .run();
-    } catch {
-      // Never persist upstream errors: they may contain the private portal token.
-      await env.DB.prepare(
-        'UPDATE integrations SET error=? WHERE id=? AND version=? AND last_attempt=?',
-      )
-        .bind(
-          'Não foi possível atualizar. Confira o link ou tente novamente; a última cópia foi preservada.',
-          row.id,
-          row.version,
-          now,
+      if (!claim.meta.changes) return;
+      try {
+        const { token } = await unseal(row.credentials, env);
+        const jobs = await readProvider(row.id, token, fetcher);
+        if (
+          new Set(jobs.map((j) => j.id)).size !== jobs.length ||
+          jobs.some((j) => !j.created || !Number.isFinite(Date.parse(j.created)))
         )
-        .run();
-    }
-  }
+          throw Error('Dados incompletos recebidos do portal.');
+        await env.DB.prepare(
+          'UPDATE integrations SET snapshot=?,last_sync=?,error=NULL WHERE id=? AND version=? AND last_attempt=?',
+        )
+          .bind(
+            JSON.stringify(withPortalHistory(jobs, JSON.parse(row.snapshot), now)),
+            new Date().toISOString(),
+            row.id,
+            row.version,
+            now,
+          )
+          .run();
+      } catch {
+        // Never persist upstream errors: they may contain the private portal token.
+        await env.DB.prepare(
+          'UPDATE integrations SET error=? WHERE id=? AND version=? AND last_attempt=?',
+        )
+          .bind(
+            'Não foi possível atualizar. Confira o link ou tente novamente; a última cópia foi preservada.',
+            row.id,
+            row.version,
+            now,
+          )
+          .run();
+      }
+    }),
+  );
 }
 export async function integrationState(env) {
   const { results } = await env.DB.prepare(
@@ -99,7 +108,7 @@ export async function handleIntegrationsAPI(request, env) {
   if (!path.startsWith('/api/integrations')) return null;
   if (path === '/api/integrations' && request.method === 'GET') {
     // Also works in local mode, where the Cloudflare scheduler is absent.
-    await syncIntegrations(env);
+    await syncIntegrations(env, { active: true });
     return json(await integrationState(env));
   }
   if (path === '/api/integrations/sync' && request.method === 'POST') {

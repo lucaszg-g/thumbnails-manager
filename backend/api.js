@@ -32,7 +32,7 @@ export async function handleAPI(request, env, ctx) {
   if (!path.startsWith('/api/')) return null;
   const tracking = path.match(/^\/api\/acompanhar\/([a-f0-9-]{36})$/);
   if (tracking && request.method === 'GET')
-    return queueAPI(env, null, tracking[1], request.headers.get('X-Queue-Version'));
+    return queueAPI(env, null, tracking[1], request.headers.get('X-Queue-Version'), ctx);
   if (path === '/api/calendar/callback') return calendarCallback(request, env, ctx);
   if (path === '/api/config' && request.method === 'GET')
     return json({

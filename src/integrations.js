@@ -314,7 +314,7 @@ async function refresh(force = false) {
 export function bindIntegrations(api, render, toast) {
   apiRef = api;
   renderRef = render;
-  if (Date.now() - lastLoad > 60000 && !busy && !editing()) void refresh();
+  if (Date.now() - lastLoad >= 25000 && !busy && !editing()) void refresh();
   const bindSelect = (id, setter) => {
     const el = document.getElementById(id);
     if (el)
@@ -410,5 +410,5 @@ export function bindIntegrations(api, render, toast) {
 }
 // Refresh authenticated data only; the existing workspace and its revision stay independent.
 export function pollIntegrations() {
-  if (Date.now() - lastLoad > 60000) void refresh();
+  if (Date.now() - lastLoad >= 25000) void refresh();
 }
