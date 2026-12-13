@@ -32,7 +32,10 @@ export async function queueAPI(env, action, token, version, ctx) {
     const visible =
       link.show_notice && link.notice && (!link.notice_until || link.notice_until > now);
     if (!visible) link.notice = '';
-    link.version = String(link.changed_at ?? 0) + (visible ? '-' + link.notice_at : '');
+    link.version =
+      String(link.changed_at ?? 0) +
+      (link.show_client ? '-client' : '') +
+      (visible ? '-' + link.notice_at : '');
   }
   if (link && version === link.version)
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'private, no-store' } });
@@ -80,11 +83,12 @@ export async function queueAPI(env, action, token, version, ctx) {
       available,
       name: owners.get(owner) || 'Indisponível',
       title: l.job ? job?.title || 'Trabalho indisponível' : 'Todas as thumbnails',
+      client: job && job.source !== 'own' ? job.client : undefined,
       untilTitle: end?.title,
     };
   }
   if (link) {
-    const { owner, available } = describe(link);
+    const { owner, available, name } = describe(link);
     if (!available) return missing();
     const mine = result.rows.filter((r) => (link.job ? r.key === link.job : r.owner === owner));
     const delivered = jobs
@@ -106,7 +110,32 @@ export async function queueAPI(env, action, token, version, ctx) {
       }))
       .sort((a, b) => (b.completed || b.created) - (a.completed || a.created))
       .slice(0, 5);
-    return trackingPage(result.rows, [...mine, ...delivered], now, stale, link, settings);
+    const items = [...mine, ...delivered];
+    for (const item of items) {
+      const job = lookup.get(item.key);
+      if (job.source === 'own') continue;
+      item.companyJob = true;
+      item.deadline = job.deadline;
+      item.requested = job.created;
+      if (link.show_client) {
+        item.client = job.client && job.client !== 'Cliente' ? job.client : 'Não informado';
+      }
+      if (job.sourceStatus === 'approved') item.approved = true;
+      if (
+        link.show_client &&
+        link.show_titles &&
+        /^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/[^?#]+$/i.test(job.thumbnail)
+      )
+        item.image = job.thumbnail;
+    }
+    return trackingPage(
+      result.rows,
+      items,
+      now,
+      stale,
+      { ...link, name: link.show_client ? name : '' },
+      settings,
+    );
   }
   const bad = () => json({ error: 'A fila mudou. Atualize e tente novamente.' }, 409);
   if (action) {
@@ -138,6 +167,13 @@ export async function queueAPI(env, action, token, version, ctx) {
       if (!change.meta.changes)
         return json({ error: 'O aviso mudou. Confira a mensagem atual antes de encerrar.' }, 409);
       return queueAPI(env, null);
+    } else if (type === 'clientVisibility') {
+      if (typeof action.token !== 'string' || typeof action.showClient !== 'boolean') return bad();
+      const change = await db
+        .prepare('UPDATE queue_links SET show_client=? WHERE token=?')
+        .bind(Number(action.showClient), action.token)
+        .run();
+      if (!change.meta.changes) return bad();
     } else if (type === 'visibility') {
       if (typeof action.token !== 'string' || typeof action.showNotice !== 'boolean') return bad();
       const change = await db
@@ -168,7 +204,7 @@ export async function queueAPI(env, action, token, version, ctx) {
         return bad();
       await db
         .prepare(
-          'INSERT INTO queue_links(job,owner,token,expires,until_job,show_titles,show_others,show_notice) VALUES(?,?,?,?,?,?,?,?)',
+          'INSERT INTO queue_links(job,owner,token,expires,until_job,show_titles,show_others,show_client,show_notice) VALUES(?,?,?,?,?,?,?,?,?)',
         )
         .bind(
           key,
@@ -178,6 +214,7 @@ export async function queueAPI(env, action, token, version, ctx) {
           until,
           Number(action.showTitles === true),
           Number(action.showOthers === true),
+          Number(action.showClient === true),
           Number(
             action.showNotice === undefined
               ? ['workview', 'ohero'].includes(owner)

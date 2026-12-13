@@ -1,0 +1,1 @@
+ALTER TABLE queue_links ADD COLUMN show_client INTEGER NOT NULL DEFAULT 0;
