@@ -3532,18 +3532,11 @@ dialog :is(button, a, input, select, textarea):focus-visible {
   background: var(--accent-soft);
 }
 
-.notes-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
-  gap: 20px;
-  align-items: start;
-}
 .notes-library,
 .note-card {
   min-width: 0;
 }
 .notes-toolbar,
-.notes-editor,
 .note-card,
 .note-empty {
   padding: clamp(16px, 2vw, 24px);
@@ -3558,13 +3551,11 @@ dialog :is(button, a, input, select, textarea):focus-visible {
   flex-wrap: wrap;
 }
 .notes-toolbar h2,
-.notes-editor h2,
 .note-card h3 {
   margin: 0;
   overflow-wrap: anywhere;
 }
 .notes-toolbar p,
-.notes-editor > p,
 .note-empty p {
   margin: 4px 0 0;
   color: var(--muted);
@@ -3656,17 +3647,61 @@ dialog :is(button, a, input, select, textarea):focus-visible {
   margin-top: auto;
   padding-top: 10px;
 }
-.notes-editor form {
-  margin-top: 15px;
+#note-form {
+  padding: clamp(16px, 4vw, 26px);
 }
-.notes-editor textarea {
-  min-height: 150px;
-  resize: vertical;
+.note-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+}
+#note-form .field {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+#note-form :is(input, select, textarea) {
+  min-width: 0;
   font-size: 16px;
+  font-weight: 400;
 }
-@media (max-width: 860px) {
-  .notes-workspace {
+#note-form textarea {
+  height: clamp(160px, 32dvh, 340px);
+  padding: 14px;
+  line-height: 1.55;
+}
+.note-info {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#discard-note {
+  margin-right: auto;
+}
+#note-form .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+#note-form svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 540px) {
+  .note-fields {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .note-info span:first-child {
+    display: none;
+  }
+  #note-form .primary {
+    width: 100%;
+    justify-content: center;
   }
 }
 @media (max-width: 480px) {

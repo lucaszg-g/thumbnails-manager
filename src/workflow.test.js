@@ -142,6 +142,9 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     q('[data-tool="text"]').click();
     assert.equal(q('[data-tool-panel="text"]').hidden, false);
     context.harness.navigate('notes');
+    assert.equal(q('#note-form'), null);
+    q('#new-note').click();
+    assert.equal(q('#modal').open, true);
     input('#note-form [name="title"]', 'Prompt teste');
     const fullNote = 'Ideia para cliente\n' + 'Detalhes '.repeat(30) + 'fim do texto';
     input('#note-form [name="body"]', fullNote);
@@ -156,7 +159,11 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
         },
       },
     });
+    assert.equal(q('#modal').open, false);
+    q('#new-note').click();
     input('#note-form [name="body"]', 'Rascunho em andamento');
+    assert.equal(q('#note-length').textContent, '21 / 50.000');
+    q('#note-form [data-close]').click();
     input('#note-search', 'ideía CLIENTE');
     assert.equal(q('#note-count').textContent, '1 nota');
     assert.equal(q('#note-form [name="body"]').value, 'Rascunho em andamento');
@@ -172,7 +179,17 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     q('#note-client').value = 'all';
     q('#note-client').dispatchEvent(new window.Event('change'));
     assert.ok(q('[data-note-copy]'));
+    q('[data-note-edit]').click();
+    assert.equal(q('#note-form [name="body"]').value, fullNote);
+    input('#note-form [name="title"]', 'Título atualizado');
+    q('#note-form').dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }),
+    );
+    assert.equal(q('#modal').open, false);
+    assert.match(q('#note-list').textContent, /Título atualizado/);
+    q('#new-note').click();
     assert.equal(q('#note-form [name="body"]').value, 'Rascunho em andamento');
+    q('#modal [data-close]').click();
 
     context.harness.navigate('deadlines');
     assert.ok(q('.deadline-calendar'));

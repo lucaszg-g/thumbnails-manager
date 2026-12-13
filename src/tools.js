@@ -197,8 +197,8 @@ export function bindTools(api, toast) {
     preview(id);
   };
 }
-let noteEditing = '',
-  noteSearch = '',
+const noteDrafts = new WeakMap();
+let noteSearch = '',
   noteClient = 'all';
 const normalizeNoteSearch = (value) =>
   value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
@@ -243,7 +243,6 @@ function notesList(data) {
 }
 
 export function renderNotes(data) {
-  const editing = data.notes?.find((note) => note.id === noteEditing);
   const list = notesList(data);
   return `<div class="notes-workspace">
     <section class="notes-library" aria-label="Suas notas">
@@ -256,55 +255,93 @@ export function renderNotes(data) {
       </div>
       <div id="note-list" class="note-grid">${list.html}</div>
     </section>
-    <section class="panel notes-editor" aria-labelledby="note-editor-title">
-      <h2 id="note-editor-title">${editing ? 'Editar nota' : 'Nova nota'}</h2>
-      <p>Guarde ideias, prompts e detalhes de clientes.</p>
-      <form id="note-form">
-        <label class="field">Título<input name="title" maxlength="200" required value="${esc(editing?.title || '')}"></label>
-        <label class="field">Cliente<select name="clientId"><option value="">Geral / prompts</option>${data.clients.map((client) => `<option value="${esc(client.id)}" ${editing?.clientId === client.id ? 'selected' : ''}>${esc(client.name)}</option>`).join('')}</select></label>
-        <label class="field">Conteúdo<textarea name="body" rows="10" maxlength="50000" required>${esc(editing?.body || '')}</textarea></label>
-        <button class="primary">Salvar nota</button>
-      </form>
-    </section>
   </div>`;
 }
-export function bindNotes(data, persist, render, toast) {
-  const form = document.querySelector('#note-form');
-  if (!form) return;
-  const list = document.querySelector('#note-list');
-  const focusEditor = () => document.querySelector('#note-form [name="title"]')?.focus();
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    const f = new FormData(form);
+function openNoteEditor(data, persist, render, toast, drafts, id = '') {
+  const modal = document.querySelector('#modal');
+  const editing = data.notes?.find((note) => note.id === id);
+  const draft = drafts.get(id) ?? editing ?? {};
+  modal.innerHTML = `${modalHeader(editing ? 'Editar nota' : 'Nova nota', 'notes')}
+    <form id="note-form">
+      <div class="note-fields">
+        <label class="field">Título<input autofocus name="title" maxlength="200" required placeholder="Título da nota" value="${esc(draft.title || '')}"></label>
+        <label class="field">Cliente<select name="clientId"><option value="">Geral / prompts</option>${data.clients.map((client) => `<option value="${esc(client.id)}" ${draft.clientId === client.id ? 'selected' : ''}>${esc(client.name)}</option>`).join('')}</select></label>
+      </div>
+      <label class="field">Conteúdo<textarea name="body" maxlength="50000" required placeholder="Escreva sua ideia, cole um prompt ou anote detalhes do projeto…">${esc(draft.body || '')}</textarea></label>
+      <div class="note-info"><span>Ctrl / ⌘ + Enter para salvar</span><span id="note-length"></span></div>
+      <p role="alert" hidden></p>
+      <div class="formactions">
+        <button type="button" class="textbutton danger" id="discard-note">Descartar</button>
+        <button type="button" class="secondary" data-close>Fechar</button>
+        <button class="primary" type="submit">${icon('check')} ${editing ? 'Salvar alterações' : 'Salvar nota'}</button>
+      </div>
+    </form>`;
+  const form = modal.querySelector('#note-form');
+  const { title, body } = form.elements;
+  const updateEditor = () => {
+    form.querySelector('#note-length').textContent =
+      `${body.value.length.toLocaleString('pt-BR')} / 50.000`;
+    form.querySelector('#discard-note').hidden = !drafts.has(id);
+    for (const field of [title, body]) {
+      field.setCustomValidity(field.value && !field.value.trim() ? 'Digite um texto.' : '');
+    }
+  };
+  form.oninput = () => {
+    drafts.set(id, Object.fromEntries(new FormData(form)));
+    updateEditor();
+  };
+  updateEditor();
+  modal.querySelectorAll('[data-close]').forEach((button) => {
+    button.onclick = () => modal.close();
+  });
+  form.querySelector('#discard-note').onclick = () => {
+    if (!confirm('Descartar as alterações desta nota?')) return;
+    drafts.delete(id);
+    modal.close();
+  };
+  form.onkeydown = (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
     const note = {
-      id: noteEditing || crypto.randomUUID(),
-      title: f.get('title').trim(),
-      body: f.get('body').trim(),
-      clientId: f.get('clientId'),
+      id: id || crypto.randomUUID(),
+      title: title.value.trim(),
+      body: body.value.trim(),
+      clientId: form.elements.clientId.value,
       updatedAt: new Date().toISOString(),
     };
-    if (!note.title || !note.body) return;
     const previous = data.notes;
-    data.notes = (previous || []).some((item) => item.id === note.id)
-      ? previous.map((item) => (item.id === note.id ? note : item))
+    data.notes = editing
+      ? previous.map((item) => (item.id === id ? note : item))
       : [...(previous || []), note];
     if (!persist()) {
       data.notes = previous;
+      const error = form.querySelector('[role="alert"]');
+      error.textContent = 'Não foi possível salvar. Seu rascunho continua aqui.';
+      error.hidden = false;
       return;
     }
-    noteEditing = '';
+    drafts.delete(id);
+    modal.close();
     noteSearch = '';
     noteClient = 'all';
     render();
     toast('Nota salva.');
   };
-  document.querySelector('#new-note').onclick = () => {
-    if (noteEditing) {
-      noteEditing = '';
-      render();
-    }
-    focusEditor();
-  };
+  modal.showModal();
+  title.focus();
+}
+export function bindNotes(data, persist, render, toast) {
+  const list = document.querySelector('#note-list');
+  if (!list) return;
+  if (!noteDrafts.has(data)) noteDrafts.set(data, new Map());
+  const drafts = noteDrafts.get(data);
+  document.querySelector('#new-note').onclick = () =>
+    openNoteEditor(data, persist, render, toast, drafts);
   const refreshList = () => {
     const result = notesList(data);
     list.innerHTML = result.html;
@@ -340,9 +377,7 @@ export function bindNotes(data, persist, render, toast) {
         toast('O navegador não permitiu copiar. O texto está selecionado para você copiar.');
       }
     } else if (noteEdit !== undefined) {
-      noteEditing = noteEdit;
-      render();
-      focusEditor();
+      openNoteEditor(data, persist, render, toast, drafts, noteEdit);
     } else if (noteDelete !== undefined && confirm('Excluir esta nota?')) {
       const previous = data.notes;
       data.notes = previous.filter((item) => item.id !== noteDelete);
@@ -350,12 +385,8 @@ export function bindNotes(data, persist, render, toast) {
         data.notes = previous;
         return;
       }
-      if (noteEditing === noteDelete) {
-        noteEditing = '';
-        render();
-      } else {
-        refreshList();
-      }
+      drafts.delete(noteDelete);
+      refreshList();
       toast('Nota excluída.');
     }
   };
