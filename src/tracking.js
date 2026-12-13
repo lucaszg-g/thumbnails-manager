@@ -16,7 +16,7 @@ function countdown() {
 document.addEventListener('click', (e) => {
   const opener = e.target.closest('[data-open]');
   if (opener) document.getElementById(opener.dataset.open)?.showModal();
-  if (e.target.matches('dialog .close')) e.target.closest('dialog').close();
+  if (e.target.closest('dialog .close')) e.target.closest('dialog').close();
 });
 let updating = false;
 async function update(checkOnly = false) {
@@ -87,3 +87,79 @@ document.addEventListener('visibilitychange', () => {
 });
 countdown();
 setInterval(countdown, 15000);
+
+const appearance = document.querySelector('#appearance');
+document.querySelector('#settings').onclick = () => appearance.showModal();
+const picker = appearance.querySelector('#accent');
+const defaults = { mode: 'dark', color: '#bdb7ff' };
+const storageKey = 'thumbs-tracking-appearance';
+const colors = {
+  Lavanda: defaults.color,
+  Atlântico: '#729eff',
+  Mata: '#85d5ab',
+  Sakura: '#f597c1',
+  Cítrica: '#fdce66',
+  Cerâmica: '#ed9e7f',
+};
+for (const [name, hex] of Object.entries(colors)) {
+  const button = document.createElement('button');
+  button.dataset.color = hex;
+  button.title = name;
+  button.setAttribute('aria-label', name);
+  button.style.backgroundColor = hex;
+  appearance.querySelector('.swatches').append(button);
+}
+// Keep accent text readable even for extreme custom colors.
+function readable(hex, light) {
+  const rgb = hex
+    .slice(1)
+    .match(/../g)
+    .map((v) => parseInt(v, 16));
+  for (let i = 0; i <= 20; i++) {
+    const adjusted = rgb.map((v) => Math.round(v + (((light ? 0 : 255) - v) * i) / 20));
+    const [r, g, b] = adjusted.map((v) =>
+      v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+    );
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (light ? luminance <= 0.115 : luminance >= 0.43) return 'rgb(' + adjusted.join(',') + ')';
+  }
+}
+let prefs;
+function applyAppearance({ mode, color }, persist = true) {
+  const light = mode === 'light';
+  prefs = {
+    mode: light ? 'light' : 'dark',
+    color: /^#[a-f0-9]{6}$/i.test(color) ? color : defaults.color,
+  };
+  const root = document.documentElement;
+  root.dataset.theme = prefs.mode;
+  root.style.setProperty('--accent', readable(prefs.color, light));
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f5f6fc' : '#10121f';
+  picker.value = prefs.color;
+  for (const btn of appearance.querySelectorAll('[data-mode],[data-color]'))
+    btn.setAttribute(
+      'aria-pressed',
+      String(btn.dataset.mode === prefs.mode || btn.dataset.color === prefs.color),
+    );
+  if (persist) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(prefs));
+    } catch {
+      /* Private browsing */
+    }
+  }
+}
+let stored;
+try {
+  stored = JSON.parse(localStorage.getItem(storageKey));
+} catch {
+  /* Storage unavailable */
+}
+applyAppearance(stored || defaults, false);
+appearance.addEventListener('click', (event) => {
+  const btn = event.target.closest('button');
+  if (btn?.dataset.mode) applyAppearance({ ...prefs, mode: btn.dataset.mode });
+  if (btn?.dataset.color) applyAppearance({ ...prefs, color: btn.dataset.color });
+  if (btn?.id === 'restore') applyAppearance(defaults);
+});
+picker.oninput = () => applyAppearance({ ...prefs, color: picker.value });

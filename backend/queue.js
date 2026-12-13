@@ -114,7 +114,12 @@ export async function queueAPI(env, action, token, version, ctx) {
     for (const item of items) {
       const job = lookup.get(item.key);
       if (job.source === 'own') continue;
-      if (link.show_client) item.client = job.client;
+      item.companyJob = true;
+      item.deadline = job.deadline;
+      item.requested = job.created;
+      if (link.show_client) {
+        item.client = job.client && job.client !== 'Cliente' ? job.client : 'Não informado';
+      }
       if (job.sourceStatus === 'approved') item.approved = true;
       if (
         link.show_client &&

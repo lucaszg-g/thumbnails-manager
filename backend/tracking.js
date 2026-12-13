@@ -12,6 +12,14 @@ const format = (options) =>
   new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...options }).format;
 const hour = format({ hour: '2-digit', minute: '2-digit' }),
   day = format({ day: '2-digit', month: '2-digit' });
+const fullDate = format({ day: '2-digit', month: '2-digit', year: 'numeric' });
+function portalDate(value) {
+  if (typeof value !== 'string' || !value) return '';
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const time = Date.parse(dateOnly ? value + 'T12:00:00-03:00' : value);
+  if (!Number.isFinite(time)) return '';
+  return dateOnly ? fullDate(time) : fullDate(time) + ' às ' + hour(time);
+}
 const clock = format({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const stamp = (time, now) => `${day(time) === day(now) ? 'Hoje' : day(time)} às ${hour(time)}`;
 const pill = (status, approved = false) =>
@@ -80,14 +88,30 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
   const client = (r) => (r.client ? `<small class="client">${esc(r.client)}</small>` : '');
   const trigger = (r, prefix = '') =>
     `<button class="inspect" data-open="detail-${ids.get(r)}" aria-haspopup="dialog">${prefix}${names.get(r)} <span aria-hidden="true">↗</span></button>`;
+  function companyDetails(r) {
+    if (!r.companyJob) return '';
+    const requested = portalDate(r.requested);
+    const deadline = portalDate(r.deadline);
+    return `
+      ${requested ? `<div><dt>Criação</dt><dd>${requested}</dd></div>` : ''}
+      <div class="deadline"><dt>Prazo de entrega</dt><dd>${deadline || 'Sem prazo definido'}</dd></div>`;
+  }
   const dialogs = mine
     .map(
       (r) => `<dialog id="detail-${ids.get(r)}" aria-labelledby="name-${ids.get(r)}">
-    <button class="close" aria-label="Fechar detalhes">×</button>
-    ${pill(r.status, r.approved)}
+    <div class="dialog-bar">
+      ${pill(r.status, r.approved)}
+      <button class="close" aria-label="Fechar detalhes">${icon('M5 5l14 14M19 5L5 19')}</button>
+    </div>
     <h2 id="name-${ids.get(r)}">${names.get(r)}</h2>
-    ${[link.name, r.client].filter(Boolean).map(esc).join(' · ')}
-    <p>${info(r)}</p>${timing(r)}
+    <dl>
+      ${link.name ? `<div><dt>${r.companyJob ? 'Empresa' : 'Cliente'}</dt><dd>${esc(link.name)}</dd></div>` : ''}
+      ${r.client ? `<div><dt>Cliente</dt><dd>${esc(r.client)}</dd></div>` : ''}
+      <div><dt>${r.eta ? 'Fila' : r.status === 'review' ? 'Situação' : 'Entrega'}</dt><dd>${info(r)}</dd></div>
+      ${companyDetails(r)}
+    </dl>
+    ${timing(r)}
+    ${r.companyJob ? '<small class="zone">Horário de Brasília</small>' : ''}
     ${r.image ? `<a href="${esc(r.image)}" target="_blank" rel="noopener noreferrer">Abrir imagem original ↗</a>` : ''}
   </dialog>`,
     )
@@ -135,6 +159,7 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
  <meta name="theme-color" content="#111321"><title>${identity ? esc(identity) + ' · ' : ''}Suas thumbnails · Thumbs Studio</title>
  <link rel="stylesheet" href="/src/tracking.css"><script defer nonce="${nonce}" src="/src/tracking.js"></script></head>
  <body><header><div class="brand">thumbs<span>.</span><small>STUDIO</small></div>
+ <button id="settings" aria-label="Configurar aparência" title="Aparência" aria-haspopup="dialog">${icon('M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10M9 4h4v4H9zM14 10h4v4h-4zM6 16h4v4H6z')}</button>
  <button id="refresh" aria-label="Atualizar acompanhamento">${icon('M20 10a8 8 0 1 0 0 5M20 4v6h-6')} Atualizar</button></header>
  <div id="message" role="status"></div>
  <main data-now="${now}" data-version="${link.version}"><div class="heading"><div>${link.name ? `<small class="eyebrow">Acompanhamento de</small><h1>${esc(identity)}</h1>` : `<h1>${link.job ? 'Sua thumbnail' : 'Suas thumbnails'}</h1>`}</div><small class="updated"><span>${updated} <time datetime="${new Date(when).toISOString()}">${day(when) === day(now) ? '' : day(when) + ' '}às ${clock(when)}</time></span></small></div>
@@ -149,7 +174,15 @@ export async function trackingPage(rows, mine, now, stale, link, settings) {
  <section class="studio" id="studio"><h2>Fila do estúdio <span>${rows.length}</span></h2>
  ${rows.length ? `<p>Seus trabalhos estão destacados.${link.show_others ? '' : ' Cada grupo representa outro cliente ou empresa.'}</p><ol>${queue}</ol>` : '<p>A fila está vazia.</p>'}</section>
  ${priorityGuide(settings)}
- <footer>Horário de Brasília · Verificação automática a cada 10 segundos</footer>${dialogs}</main></body></html>`;
+ <footer>Horário de Brasília · Verificação automática a cada 10 segundos</footer>${dialogs}</main>
+ <dialog id="appearance" aria-labelledby="appearance-title">
+ <div class="dialog-bar"><h2 id="appearance-title">Aparência</h2><button class="close" aria-label="Fechar configurações">${icon('M5 5l14 14M19 5L5 19')}</button></div>
+ <fieldset><legend>Tema</legend>
+ <button data-mode="light">☀ Claro</button><button data-mode="dark">☾ Escuro</button></fieldset>
+ <fieldset><legend>Cor de destaque</legend><div class="swatches"></div>
+ <label>Personalizada<input type="color" id="accent"></label></fieldset>
+ <button id="restore">Restaurar padrão</button>
+ </dialog></body></html>`;
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

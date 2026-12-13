@@ -90,6 +90,8 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
           title: 'Outro segredo',
           status: 'production',
           client: 'Charles <Viro>',
+          deadline: '2026-12-14T02:59:00Z',
+          created: '2026-12-10',
           thumbnail: 'https://example.org/storage/v1/object/public/thumbs/card.png',
         },
         { id: 'cash', kind: 'adjustment', status: 'briefing' },
@@ -144,7 +146,13 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
   assert.match(detail, /<title>Sharps · Charles &lt;Viro&gt;/);
   assert.match(detail, /<dialog id="detail-/);
   assert.match(detail, /Abrir imagem original/);
-  const { window } = new JSDOM(detail, { runScripts: 'outside-only' });
+  assert.ok(detail.includes('<dt>Empresa</dt><dd>Sharps</dd>'));
+  assert.ok(detail.includes('<dt>Cliente</dt><dd>Charles &lt;Viro&gt;</dd>'));
+  assert.ok(detail.includes('<dd>10/12/2026</dd>'));
+  assert.ok(detail.includes('<dd>13/12/2026 às 23:59</dd>'));
+  assert.doesNotMatch(detail, /Abrir site da empresa|lovable\.app/);
+  assert.doesNotMatch(detail, /team-portal|funcionario/);
+  const { window } = new JSDOM(detail, { runScripts: 'outside-only', url: 'https://example.org/' });
   try {
     const doc = window.document;
     // jsdom exposes dialog.open but does not implement the native methods.
@@ -156,12 +164,26 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
     };
     window.fetch = async () => new Response(detail.replace('Charles', 'Viro'));
     window.eval(readFileSync(new URL('../src/tracking.js', import.meta.url), 'utf8'));
+    doc.querySelector('#settings').click();
+    assert.ok(doc.querySelector('#appearance[open]'));
+    doc.querySelector('[data-mode="light"]').click();
+    assert.equal(doc.documentElement.dataset.theme, 'light');
+    const accent = doc.documentElement.style.getPropertyValue('--accent');
+    doc.querySelector('[data-color="#85d5ab"]').click();
+    assert.notEqual(doc.documentElement.style.getPropertyValue('--accent'), accent);
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('thumbs-tracking-appearance')), {
+      mode: 'light',
+      color: '#85d5ab',
+    });
+    doc.querySelector('#appearance .close').click();
     doc.querySelector('.mine .inspect').click();
     assert.ok(doc.querySelector('dialog[open]'));
     await doc.querySelector('#refresh').onclick();
     assert.match(doc.title, /Sharps · Viro/);
     assert.ok(doc.querySelector('dialog[open]'));
-    doc.querySelector('dialog .close').click();
+    doc
+      .querySelector('dialog .close svg path')
+      .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     assert.equal(doc.querySelector('dialog[open]'), null);
   } finally {
     window.close();
@@ -169,7 +191,10 @@ test('link individual só expõe acompanhamento, reflete mudanças e pode ser re
 
   assert.doesNotMatch(detail, /Cliente privado|credentials/);
   await admin({ type: 'clientVisibility', token: namedToken, showClient: false });
-  assert.doesNotMatch(await (await request(namedPath)).text(), /Charles|Sharps|card.png/);
+  assert.doesNotMatch(
+    await (await request(namedPath)).text(),
+    /Charles|Sharps|card.png|lovable.app/,
+  );
   const group = await admin({
     type: 'share',
     key: null,
