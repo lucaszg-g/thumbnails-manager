@@ -1,13 +1,13 @@
-import { esc, money, modalHeader, icon } from './ui.js';
+import { esc, money, modalHeader, icon, originMark } from './ui.js';
 import { today, dueTimestamp, deadlineState } from './model.js';
 import { companyStatus } from './integrations.js';
 export const monthlyJobs = (jobs, month = today().slice(0, 7)) =>
   jobs.filter((j) => j.created.startsWith(month));
-export function monthPicker(jobs, selected) {
+export function monthPicker(jobs, selected, board = false) {
   const months = [...new Set([today().slice(0, 7), ...jobs.map((j) => j.created.slice(0, 7))])]
     .sort()
     .reverse();
-  return `<div class="month-picker"><label>Histórico mensal <select data-month><option value="all" ${selected === 'all' ? 'selected' : ''}>Todos os meses</option>${months.map((m) => `<option value="${m}" ${selected === m ? 'selected' : ''}>${m.slice(5)}/${m.slice(0, 4)} · ${monthlyJobs(jobs, m).length} thumbs</option>`).join('')}</select></label><p>Os trabalhos ficam preservados no mês de criação. Os contadores do mês começam do zero na virada; pendências continuam nos prazos.</p></div>`;
+  return `<div class="month-picker"><label>Histórico mensal <select data-month>${board ? `<option value="open" ${selected === 'open' ? 'selected' : ''}>Em aberto + mês atual</option>` : ''}<option value="all" ${selected === 'all' ? 'selected' : ''}>Todos os meses</option>${months.map((m) => `<option value="${m}" ${selected === m ? 'selected' : ''}>${m.slice(5)}/${m.slice(0, 4)} · ${monthlyJobs(jobs, m).length} thumbs</option>`).join('')}</select></label><p>${board ? 'A visão inicial inclui todos os trabalhos em andamento e os criados neste mês.' : 'Os trabalhos ficam preservados no mês de criação. Os contadores do mês começam do zero na virada; pendências continuam nos prazos.'}</p></div>`;
 }
 export function convertCase(text, mode, locale) {
   const lower = text.toLocaleLowerCase(locale),
@@ -224,7 +224,7 @@ function notesList(data) {
     const long = note.body.length > 220 || note.body.split('\n').length > 4;
     const preview = Array.from(note.body).slice(0, 220).join('').split('\n').slice(0, 4).join('\n');
     return `<article class="panel note-card">
-      <header class="note-card-meta"><span class="note-tag">${esc(client)}</span>${date}</header>
+      <header class="note-card-meta"><span class="note-tag">${note.clientId ? originMark('own', client) : ''}${esc(client)}</span>${date}</header>
       <h3>${esc(note.title)}</h3>
       ${long ? `<p class="note-body note-preview">${esc(preview)}…</p><details class="note-details"><summary>Ler nota completa</summary><p class="note-body" data-note-body>${esc(note.body)}</p></details>` : `<p class="note-body" data-note-body>${esc(note.body)}</p>`}
       <footer class="note-actions">
@@ -423,7 +423,7 @@ export function renderDeadlineCalendar(jobs) {
     const time =
       due &&
       new Date(dueTimestamp(j)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const body = `<strong>${esc(j.title)}</strong><small>${esc(j.company || j.client)} · ${esc(companyStatus(j))}${time ? ' · ' + time : ''}</small>`;
+    const body = `<strong>${esc(j.title)}</strong><small>${originMark(j.source, j.client)}${esc(j.source === 'own' ? j.client : j.company)} · ${esc(companyStatus(j))}${time ? ' · ' + time : ''}</small>`;
     return j.source === 'own'
       ? `<button class="calendar-job" data-edit="${esc(j.id)}">${body}</button>`
       : `<article class="calendar-job">${body}</article>`;
@@ -534,5 +534,5 @@ export function financeByOrigin(jobs, rate) {
   }
   const ranked = [...values].sort((a, b) => b[1] - a[1]);
   const max = Math.max(1, ...values.values());
-  return `<section class="panel tool-panel finance-origins"><h2>Ganhos por origem</h2><p>Recebidos e pendentes por empresa e trabalhos próprios.</p>${ranked.map(([label, value]) => `<div class="origin-chart-row"><strong>${esc(label)}</strong><span>${money(value, 'BRL')}</span><div aria-hidden="true"><i style="width:${Math.max(0, value / max) * 100}%"></i></div></div>`).join('') || '<div class="empty">Nenhum ganho no período selecionado.</div>'}</section>`;
+  return `<section class="panel tool-panel finance-origins"><h2>Ganhos por origem</h2><p>Recebidos e pendentes por empresa e trabalhos próprios.</p>${ranked.map(([label, value]) => `<div class="origin-chart-row"><strong>${originMark(jobs.find((j) => j.company === label)?.source)}${esc(label)}</strong><span>${money(value, 'BRL')}</span><div aria-hidden="true"><i style="width:${Math.max(0, value / max) * 100}%"></i></div></div>`).join('') || '<div class="empty">Nenhum ganho no período selecionado.</div>'}</section>`;
 }

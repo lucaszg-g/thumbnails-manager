@@ -1,3 +1,4 @@
+import { queueAPI } from './queue.js';
 import { handleAutomationAPI } from './automation.js';
 import { validate, fetchMarketQuote } from '../src/model.js';
 import { calendarCallback, handleCalendarAPI, syncCalendar } from './calendar.js';
@@ -29,6 +30,9 @@ export async function handleAPI(request, env, ctx) {
   const url = new URL(request.url),
     path = url.pathname;
   if (!path.startsWith('/api/')) return null;
+  const tracking = path.match(/^\/api\/acompanhar\/([a-f0-9-]{36})$/);
+  if (tracking && request.method === 'GET')
+    return queueAPI(env, null, tracking[1], request.headers.get('X-Queue-Version'));
   if (path === '/api/calendar/callback') return calendarCallback(request, env, ctx);
   if (path === '/api/config' && request.method === 'GET')
     return json({
@@ -45,6 +49,19 @@ export async function handleAPI(request, env, ctx) {
   if (!env.LOCAL && !(await authorized(request, env.ACCESS_KEY)))
     return json({ error: 'Senha incorreta. Tente novamente.' }, 401);
   try {
+    if (path === '/api/queue/notice' && request.method === 'GET') {
+      const notice = await env.DB.prepare(
+        "SELECT notice AS text, notice_at AS since, notice_until AS until FROM queue_settings WHERE id=1 AND notice<>'' AND (notice_until IS NULL OR notice_until>?)",
+      )
+        .bind(Date.now())
+        .first();
+      return json({ notice });
+    }
+    if (path === '/api/queue') {
+      if (request.method === 'GET') return queueAPI(env, null);
+      if (request.method === 'POST') return await queueAPI(env, await limitedJSON(request, 4096));
+      return json({ error: 'Método inválido.' }, 405);
+    }
     const automationResponse = await handleAutomationAPI(request, env);
     if (automationResponse) return automationResponse;
     const integrationResponse = await handleIntegrationsAPI(request, env);

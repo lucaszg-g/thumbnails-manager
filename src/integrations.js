@@ -1,4 +1,4 @@
-import { esc, money, statuses, icon } from './ui.js';
+import { esc, money, statuses, icon, originMark } from './ui.js';
 import { today } from './model.js';
 let state = { companies: [], ready: false },
   loaded = false,
@@ -15,6 +15,7 @@ let source = 'all',
   visibleCount = 60;
 let apiRef, renderRef;
 const editing = () =>
+  document.querySelector('.q-sorting') ||
   document.querySelector('#modal')?.open ||
   document.querySelector('#automation-form[data-dirty]') ||
   document.activeElement?.closest('input, textarea, select') ||
@@ -220,7 +221,7 @@ export function renderIntegrationSummary(data, selected = today().slice(0, 7)) {
   ]
     .map(
       (c) =>
-        `<span>${esc(companyName(c))}<b>${brl(
+        `<span>${originMark(c.id)}${esc(companyName(c))}<b>${brl(
           integrationTotals(
             jobs.filter((j) => j.source === c.id),
             data.rate,
@@ -233,7 +234,7 @@ export function renderIntegrationSummary(data, selected = today().slice(0, 7)) {
 }
 function renderJob(j) {
   const partial = paymentState(j) === 'partial';
-  return `<article class="integration-job">${j.thumbnail ? `<img src="${esc(j.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="integration-thumb-placeholder">${icon('jobs')}</span>`}<div class="integration-job-info"><strong>${esc(j.title)}</strong><small>${esc(sourceName(j))} <span>·</span> ${esc(j.client)}</small><small>${esc(companyStatus(j))} <span>·</span> ${esc(monthLabel(referenceMonth(j)))}</small></div><div class="integration-job-amount"><strong>${money(j.value, j.currency || 'USD')}</strong>${partial ? `<small>${money(j.received, j.currency || 'USD')} já recebido</small>` : ''}</div><div class="integration-job-payment">${paymentBadge(j)}${partial ? `<small>Falta ${money(j.value - j.received, j.currency || 'USD')}</small>` : ''}</div></article>`;
+  return `<article class="integration-job">${j.thumbnail ? `<img src="${esc(j.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="integration-thumb-placeholder">${icon('jobs')}</span>`}<div class="integration-job-info"><strong>${esc(j.title)}</strong><small>${originMark(j.source, j.client)}${esc(sourceName(j))} <span>·</span> ${esc(j.client)}</small><small>${esc(companyStatus(j))} <span>·</span> ${esc(monthLabel(referenceMonth(j)))}</small></div><div class="integration-job-amount"><strong>${money(j.value, j.currency || 'USD')}</strong>${partial ? `<small>${money(j.received, j.currency || 'USD')} já recebido</small>` : ''}</div><div class="integration-job-payment">${paymentBadge(j)}${partial ? `<small>Falta ${money(j.value - j.received, j.currency || 'USD')}</small>` : ''}</div></article>`;
 }
 export function renderIntegrations(data) {
   const all = combinedJobs(data);
@@ -281,11 +282,11 @@ export function renderIntegrations(data) {
         jobs.filter((j) => j.source === c.id),
         data.rate,
       );
-      return `<article class="panel integration-origin"><div class="origin-heading"><span class="origin-icon">${icon(c.id === 'own' ? 'jobs' : 'clients')}</span><h2>${esc(companyName(c))}</h2><span>${s.count} thumbs</span></div><strong class="origin-total">${brl(s.total)}</strong><div class="origin-split"><span>Recebido<b>${brl(s.received)}</b></span><span>A receber<b>${brl(s.pending)}</b></span></div>${c.id !== 'own' ? `<small class="origin-sync">${c.error ? 'Atualização pendente' : 'Atualizado'}${c.lastSync ? ' · ' + esc(new Date(c.lastSync).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}</small>${c.error ? `<p class="notice" role="status">${esc(c.error)}</p>` : ''}` : '<small class="origin-sync">Seus registros no estúdio</small>'}</article>`;
+      return `<article class="panel integration-origin"><div class="origin-heading"><span class="origin-icon">${originMark(c.id) || icon('jobs')}</span><h2>${esc(companyName(c))}</h2><span>${s.count} thumbs</span></div><strong class="origin-total">${brl(s.total)}</strong><div class="origin-split"><span>Recebido<b>${brl(s.received)}</b></span><span>A receber<b>${brl(s.pending)}</b></span></div>${c.id !== 'own' ? `<small class="origin-sync">${c.error ? 'Atualização pendente' : 'Atualizado'}${c.lastSync ? ' · ' + esc(new Date(c.lastSync).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}</small>${c.error ? `<p class="notice" role="status">${esc(c.error)}</p>` : ''}` : '<small class="origin-sync">Seus registros no estúdio</small>'}</article>`;
     })
     .join('')}</section>
   <section class="panel integration-jobs-panel"><div class="integration-section-heading"><div><h2>Thumbnails</h2><p>${jobs.filter((j) => j.kind !== 'adjustment').length} trabalhos no período selecionado</p></div><span class="badge">${payment === 'paid' ? 'Recebido' : payment === 'pending' ? 'A receber' : 'Todos os pagamentos'}</span></div><div class="integration-list">${sorted.slice(0, visibleCount).map(renderJob).join('') || '<div class="empty"><strong>Nenhuma thumb neste filtro</strong>Escolha outra origem ou outro mês.</div>'}</div>${sorted.length > visibleCount ? `<div class="integration-list-footer"><span>${visibleCount} de ${sorted.length} registros</span><button class="secondary" id="companies-more">Mostrar mais</button></div>` : ''}<p class="integration-list-note">O pagamento acompanha o portal de cada empresa. Altere os dados da empresa no site de origem.</p></section>
-  <details class="panel integration-connections"><summary>Conexões das empresas <span>${state.companies.length} conectadas</span></summary><div class="integration-panel"><p>Conecte seu link da Sharps ou do oHero. Os links ficam protegidos no servidor local. A cópia é atualizada enquanto o app estiver aberto.</p>${!state.ready && loaded ? '<div class="notice">Configure a chave de criptografia do servidor antes de conectar.</div>' : ''}<form id="company-connect"><label>Nome da empresa<input name="name" maxlength="80" placeholder="Nome para exibir"></label><label>Link privado do portal<input name="link" type="password" autocomplete="off" required placeholder="Cole o link recebido da empresa"></label><button class="primary" ${busy || !state.ready ? 'disabled' : ''}>Conectar e importar</button></form>${state.companies.map((c) => `<div class="connection-row"><span>${esc(companyName(c))}</span><button class="textbutton danger" data-company-disconnect="${c.id}" ${busy ? 'disabled' : ''}>Desconectar</button></div>`).join('')}<p class="earnings-note">Se você cadastrou uma thumb manualmente e também no portal, confira o lançamento para não contar em dobro. Falhas de atualização preservam a última cópia.</p></div></details></div>`;
+  <details class="panel integration-connections"><summary>Conexões das empresas <span>${state.companies.length} conectadas</span></summary><div class="integration-panel"><p>Conecte seu link da Sharps ou do oHero. Os links ficam protegidos no servidor local. A cópia é atualizada enquanto o app estiver aberto.</p>${!state.ready && loaded ? '<div class="notice">Configure a chave de criptografia do servidor antes de conectar.</div>' : ''}<form id="company-connect"><label>Nome da empresa<input name="name" maxlength="80" placeholder="Nome para exibir"></label><label>Link privado do portal<input name="link" type="password" autocomplete="off" required placeholder="Cole o link recebido da empresa"></label><button class="primary" ${busy || !state.ready ? 'disabled' : ''}>Conectar e importar</button></form>${state.companies.map((c) => `<div class="connection-row"><span>${originMark(c.id)}${esc(companyName(c))}</span><button class="textbutton danger" data-company-disconnect="${c.id}" ${busy ? 'disabled' : ''}>Desconectar</button></div>`).join('')}<p class="earnings-note">Se você cadastrou uma thumb manualmente e também no portal, confira o lançamento para não contar em dobro. Falhas de atualização preservam a última cópia.</p></div></details></div>`;
 }
 
 async function refresh(force = false) {

@@ -4,6 +4,20 @@ Aplicativo em português para um thumbnail designer gerenciar clientes, trabalho
 
 Para entender a estrutura dos módulos e o fluxo de dados, veja o [guia do código](docs/CODIGO.md). Use `npm run format` para formatar os arquivos e `npm run format:check` para verificar o padrão.
 
+## Como funciona a prioridade das thumbnails
+
+**Precisa adiantar uma thumbnail? É só me chamar pelo Discord.** Informe qual é o trabalho e para quando você precisa dele.
+
+A ordem que aparece no link de acompanhamento segue estas regras.
+
+1. **Em produção.** Trabalhos já iniciados vêm antes dos que estão na fila. O cronômetro ativo tem preferência.
+2. **Ordem automática.** Por padrão, o prazo mais próximo vem primeiro. Em caso de empate, vale a ordem de entrada. O estúdio também pode priorizar a ordem de entrada ou os trabalhos marcados com prioridade alta.
+3. **Alternância.** Quando ativada, cada cliente ou empresa recebe uma thumbnail por rodada. O critério escolhido define a ordem dos trabalhos de cada grupo. Assim, um cliente com vários pedidos não ocupa toda a sequência.
+4. **Ajustes manuais.** O estúdio pode reorganizar os trabalhos que ainda não começaram. A sequência ajustada fica salva e novos pedidos entram no fim até a próxima reorganização.
+5. **Revisão e entrega.** Trabalhos em revisão e entregues não entram no cálculo do tempo de espera.
+
+A previsão usa **1 hora por thumbnail** e desconta o tempo já trabalhado. Por exemplo, se às 14h a única thumbnail à sua frente já tiver 20 minutos de produção, a sua conclusão está prevista para as 15h40. Os horários seguem o fuso de Brasília e podem mudar com pausas, atrasos ou ajustes de prioridade.
+
 ## Rodar localmente
 
 Requer Node.js 22.13 ou superior. O modo local usa o SQLite integrado ao Node, sem instalar dependências de produção.
