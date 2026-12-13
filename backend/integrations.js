@@ -97,7 +97,10 @@ export async function integrationState(env) {
     companies: results.map((r) => ({
       id: r.id,
       name: r.id === 'workview' && r.name === 'Work View' ? 'Sharps' : r.name,
-      jobs: JSON.parse(r.snapshot),
+      // Keep rejected tasks in the snapshot for history if Sharps reopens them.
+      jobs: JSON.parse(r.snapshot).filter(
+        (job) => r.id !== 'workview' || job.sourceStatus !== 'rejected',
+      ),
       lastSync: r.last_sync,
       error: r.error,
     })),

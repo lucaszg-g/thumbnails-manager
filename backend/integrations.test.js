@@ -63,6 +63,19 @@ test('Work View agrega adicionais, descontos e pagamentos parciais sem duplicar 
     45,
   );
 });
+test('Sharps oculta rejeitadas da cópia salva e mantém as que aguardam aprovação', async () => {
+  const data = fixtures();
+  data.tasks[0].status = 'review';
+  data.tasks.push({ ...data.tasks[0], id: 'b', title: 'rr', status: 'rejected' });
+  const snapshot = JSON.stringify(normalizeWorkView(data));
+  const results = [{ id: 'workview', snapshot }];
+  const DB = { prepare: () => ({ all: async () => ({ results }) }) };
+  const { companies } = await integrationState({ DB });
+  assert.deepEqual(
+    companies[0].jobs.map((job) => job.title),
+    ['Thumb'],
+  );
+});
 test('Sharps aceita working como producao e exclui do financeiro', () => {
   const data = fixtures();
   data.tasks[0].status = 'working';
