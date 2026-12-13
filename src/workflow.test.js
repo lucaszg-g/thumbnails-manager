@@ -16,6 +16,7 @@ import {
   jobsInPeriod,
   outsideFinance,
   renderForecast,
+  renderQueueEstimate,
 } from './integrations.js';
 
 test('formulário aplica preço do cliente, soma adicionais e permite atualizar o quadro', async () => {
@@ -63,6 +64,7 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     jobsInPeriod,
     outsideFinance,
     renderForecast,
+    renderQueueEstimate,
     renderIntegrationSummary: () => '',
     bindIntegrations() {},
     renderCalendarSettings: () => '',
@@ -140,11 +142,55 @@ test('formulário aplica preço do cliente, soma adicionais e permite atualizar 
     q('[data-tool="text"]').click();
     assert.equal(q('[data-tool-panel="text"]').hidden, false);
     context.harness.navigate('notes');
+    assert.equal(q('#note-form'), null);
+    q('#new-note').click();
+    assert.equal(q('#modal').open, true);
     input('#note-form [name="title"]', 'Prompt teste');
-    input('#note-form [name="body"]', 'Ideia para cliente');
+    const fullNote = 'Ideia para cliente\n' + 'Detalhes '.repeat(30) + 'fim do texto';
+    input('#note-form [name="body"]', fullNote);
     q('#note-form').dispatchEvent(new window.Event('submit', { cancelable: true, bubbles: true }));
     assert.equal(context.harness.getData().notes.length, 1);
     assert.match(q('#note-list').textContent, /Prompt teste/);
+    let clipboard;
+    Object.defineProperty(window.navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          clipboard = text;
+        },
+      },
+    });
+    assert.equal(q('#modal').open, false);
+    q('#new-note').click();
+    input('#note-form [name="body"]', 'Rascunho em andamento');
+    assert.equal(q('#note-length').textContent, '21 / 50.000');
+    q('#note-form [data-close]').click();
+    input('#note-search', 'ideía CLIENTE');
+    assert.equal(q('#note-count').textContent, '1 nota');
+    assert.equal(q('#note-form [name="body"]').value, 'Rascunho em andamento');
+    assert.doesNotMatch(q('.note-preview').textContent, /fim do texto/);
+    assert.equal(q('.note-details').open, false);
+    q('[data-note-copy]').click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(clipboard, fullNote);
+    assert.equal(q('#toast').textContent, 'Conteúdo copiado.');
+    q('#note-client').value = 'c';
+    q('#note-client').dispatchEvent(new window.Event('change'));
+    assert.match(q('#note-list').textContent, /Nenhuma nota encontrada/);
+    q('#note-client').value = 'all';
+    q('#note-client').dispatchEvent(new window.Event('change'));
+    assert.ok(q('[data-note-copy]'));
+    q('[data-note-edit]').click();
+    assert.equal(q('#note-form [name="body"]').value, fullNote);
+    input('#note-form [name="title"]', 'Título atualizado');
+    q('#note-form').dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }),
+    );
+    assert.equal(q('#modal').open, false);
+    assert.match(q('#note-list').textContent, /Título atualizado/);
+    q('#new-note').click();
+    assert.equal(q('#note-form [name="body"]').value, 'Rascunho em andamento');
+    q('#modal [data-close]').click();
+
     context.harness.navigate('deadlines');
     assert.ok(q('.deadline-calendar'));
     q('[data-calendar="1"]').click();

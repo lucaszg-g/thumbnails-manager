@@ -31,6 +31,7 @@ const paths = {
     'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',
   plus: 'M12 5v14 M5 12h14',
   search: 'M21 21l-5-5 M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14',
+  copy: 'M8 8h12v12H8z M16 8V4H4v12h4',
   edit: 'M15 5l4 4 M3 21l5-1L21 7l-4-4L4 16z',
   check: 'M5 12l4 4L19 6',
   trash: 'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',

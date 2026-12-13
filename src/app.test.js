@@ -8,7 +8,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as model from './model.js';
-import { combinedJobs, companyStatus, outsideFinance, renderForecast } from './integrations.js';
+import {
+  combinedJobs,
+  companyStatus,
+  outsideFinance,
+  jobsInPeriod,
+  renderForecast,
+  renderQueueEstimate,
+} from './integrations.js';
 
 test('interface migra dados e apresenta valores separados; cotação conserva cache na falha', async () => {
   const fixture = {
@@ -68,7 +75,9 @@ test('interface migra dados e apresenta valores separados; cotação conserva ca
     combinedJobs,
     companyStatus,
     outsideFinance,
+    jobsInPeriod,
     renderForecast,
+    renderQueueEstimate,
     renderIntegrationSummary: () => '',
     bindIntegrations() {},
     document,
@@ -120,6 +129,9 @@ test('interface migra dados e apresenta valores separados; cotação conserva ca
   assert.match(app.innerHTML, /US\$\s*100,00/);
   assert.match(app.innerHTML, /R\$\s*200,00/);
   assert.match(app.innerHTML, /550,00/);
+  assert.match(app.innerHTML, /Estimativa da fila/);
+  context.harness.navigate('finance');
+  assert.match(app.innerHTML, /Estimativa da fila/);
   context.harness.navigate('clients');
   assert.match(app.innerHTML, /data-action="new-client"/);
   assert.match(app.innerHTML, /@discord/);
